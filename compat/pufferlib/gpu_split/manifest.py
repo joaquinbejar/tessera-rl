@@ -37,7 +37,7 @@ import subprocess
 import sys
 import zipfile
 
-CASES = ("ocean-serial", "ocean-mp", "tessera-w1", "tessera-w2")
+CASES = ("ocean-serial", "ocean-mp", "tessera-w1", "tessera-w2", "tessera-mp")
 MODES = ("e2e", "sync", "env")
 WHEEL_SOURCES = ("pypi-release", "main-wheels-run")
 EXIT_MISMATCH = 2

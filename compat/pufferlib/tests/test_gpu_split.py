@@ -408,3 +408,39 @@ def test_gpu_split_manifest_records_the_wheel_native_module(tmp_path, capsys):
     digest = capsys.readouterr().out.strip()
     m = manifest.load(str(tmp_path / "manifest.json"), digest)
     assert m["native_sha256"] == hashlib.sha256(b"native bytes").hexdigest()
+
+
+def test_gpu_split_tessera_mp_matches_the_in_process_pool():
+    """ADR-0103: tessera-mp (Multiprocessing, two processes) steps exactly as the
+    same two env objects in one process (Serial), same seed and actions, byte
+    for byte on every step's observations, rewards, terminals and truncations
+    over 1,000 steps: process placement changes no output."""
+    import numpy as np
+    import pufferlib.vector
+    from tessera_rl.puffer import make_puffer
+
+    agents = 8192
+    mp = split.make_vecenv("tessera-mp", agents)
+    serial = pufferlib.vector.make(
+        make_puffer("tessera/CartPole-v1", num_envs=agents // 2), backend=pufferlib.vector.Serial, num_envs=2, seed=1
+    )
+    try:
+        mp.async_reset(1)
+        serial.async_reset(1)
+        rng = np.random.default_rng(7)
+        acts = [rng.integers(0, 2, size=mp.action_space.shape, dtype=np.int32) for _ in range(64)]
+        for k in range(1001):
+            a, b = mp.recv(), serial.recv()
+            for x, y in zip(a[:4], b[:4]):
+                assert np.asarray(x).tobytes() == np.asarray(y).tobytes(), k
+            if k < 1000:
+                mp.send(acts[k % 64])
+                serial.send(acts[k % 64])
+    finally:
+        mp.close()
+        serial.close()
+
+
+def test_gpu_split_summary_takes_tessera_mp_as_a_tessera_case():
+    s = driver.summary(gate_rows({"ocean-mp": 5.0, "tessera-w2": 4.0, "tessera-mp": 6.0}), "cuda", True, MANIFEST, "f" * 64)
+    assert (s["tessera_case"], s["tessera_score"]) == ("tessera-mp", 6.0) and s["pass"] is True

@@ -70,7 +70,7 @@ def wall_now() -> float:
     return time.clock_gettime(_RAW)
 
 
-CASES = ("ocean-serial", "ocean-mp", "tessera-w1", "tessera-w2")
+CASES = ("ocean-serial", "ocean-mp", "tessera-w1", "tessera-w2", "tessera-mp")
 MODES = ("e2e", "sync", "env")
 CHILDREN = ("env", "eval_forward", "eval_copy", "eval_misc", "train_forward", "train_copy", "train_misc", "learn")
 PARENTS = ("eval", "train")
@@ -136,6 +136,18 @@ def make_vecenv(case: str, agents: int):
         )
     from tessera_rl.puffer import make_puffer
 
+    if case == "tessera-mp":
+        # ADR-0103: Tessera's own creator under PufferLib's Multiprocessing,
+        # argument for argument as ocean-mp above; workers 0 in each process.
+        return pufferlib.vector.make(
+            make_puffer("tessera/CartPole-v1", num_envs=agents // 2),
+            backend=pufferlib.vector.Multiprocessing,
+            num_envs=2,
+            num_workers=2,
+            batch_size=2,
+            zero_copy=True,
+            seed=1,
+        )
     workers = {"tessera-w1": 1, "tessera-w2": 2}[case]
     return pufferlib.vector.make(make_puffer("tessera/CartPole-v1", num_envs=agents, workers=workers))
 

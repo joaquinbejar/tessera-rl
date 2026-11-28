@@ -70,7 +70,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPLIT = os.path.join(HERE, "split.py")
-CASES = ("ocean-serial", "ocean-mp", "tessera-w1", "tessera-w2")
+CASES = ("ocean-serial", "ocean-mp", "tessera-w1", "tessera-w2", "tessera-mp")
 MODES = ("e2e", "sync", "env")
 EXIT_REFUSED = 7
 WALL_CLOCK = "CLOCK_MONOTONIC_RAW"  # ADR-0064
@@ -151,7 +151,7 @@ def from_order(order) -> list[tuple[int, int, str, str]]:
 
 GATE_EPOCHS_TIMED = 30  # ADR-0061 item 2: 31 epochs, the first dropped
 OCEAN = ("ocean-serial", "ocean-mp")
-TESSERA = ("tessera-w1", "tessera-w2")
+TESSERA = ("tessera-w1", "tessera-w2", "tessera-mp")  # ADR-0103: best of three
 
 
 def side_score(cells: dict, cases) -> tuple[float, str] | None:
