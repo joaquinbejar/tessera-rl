@@ -409,8 +409,11 @@ def test_pypi_verify_accepts_the_six_wheels_and_writes_sums(tmp_path):
     assert p.returncode == 0, p.stderr
     names = sorted(x.name for x in out.iterdir())
     assert names == sorted(["SHA256SUMS"] + [f"tessera_rl-0.2.0-cp311-abi3-{v}.whl" for v in PLAT.values()])
-    check = subprocess.run(["shasum", "-a", "256", "-c", "SHA256SUMS"] if shutil.which("shasum") else ["sha256sum", "-c", "SHA256SUMS"], cwd=out, capture_output=True, text=True)
-    assert check.returncode == 0, check.stdout + check.stderr
+    # Checked in Python, not by running shasum: on Windows `shutil.which`
+    # finds Git's extension-less shasum script, which subprocess cannot start (#801).
+    for line in (out / "SHA256SUMS").read_text().splitlines():
+        digest, name = line.split(maxsplit=1)
+        assert hashlib.sha256((out / name.lstrip("*")).read_bytes()).hexdigest() == digest, line
     assert len((out / "SHA256SUMS").read_text().splitlines()) == 6
 
 
