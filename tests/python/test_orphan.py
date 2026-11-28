@@ -195,6 +195,82 @@ def test_orphan_kill_group_reports_a_persistent_eperm(tmp_path, monkeypatch):
                 pass
 
 
+def test_orphan_members_running_tells_a_running_member_from_a_zombie(tmp_path):
+    """#807: a leader in its own session counts as running; once SIGKILLed
+    and not yet reaped it is a zombie, and its group counts as not running.
+    Real processes and the real ``ps``."""
+    proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+    try:
+        assert orphan.members_running(proc.pid) is True
+        os.kill(proc.pid, signal.SIGKILL)
+        # Not reaped: no wait() yet, so the leader stays a zombie.
+        assert _wait(lambda: orphan.members_running(proc.pid) is False, 10)
+    finally:
+        try:
+            os.kill(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait(timeout=30)
+    assert orphan.members_running(proc.pid) is False
+
+
+@pytest.mark.parametrize("ps_says, confirmed", [(False, True), (True, False), (None, False)])
+def test_orphan_kill_group_with_persistent_eperm_trusts_only_a_ps_without_running_members(
+    tmp_path, monkeypatch, ps_says, confirmed
+):
+    """#807: a group kill refused with EPERM for the whole window is
+    confirmed gone once the leader is reaped and ``ps`` shows no member still
+    running (killed members waiting to be reaped keep macOS's EPERM). A
+    running member, or a ``ps`` that cannot be read, keeps it unconfirmed, so
+    the caller still fails closed."""
+    proc, descendant = _group(tmp_path)
+
+    def killpg(pgid, sig):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(orphan.os, "killpg", killpg)
+    monkeypatch.setattr(orphan, "members_running", lambda pgid: ps_says)
+    try:
+        assert orphan.kill_group(proc, confirm_s=0.5) is confirmed
+        assert proc.wait(timeout=30) == -signal.SIGKILL
+    finally:
+        monkeypatch.undo()
+        for pid in (proc.pid, descendant):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
+def test_orphan_kill_group_confirms_a_group_left_with_only_zombies(tmp_path, monkeypatch):
+    """#807, the wheels-runner failure: after the real SIGKILL reaches the
+    group, a member killed but not yet reaped keeps killpg at EPERM. Here
+    every killpg after the first real one is refused, as on a loaded macOS
+    host, and the real ``ps`` decides: the kill is confirmed once the killed
+    descendant is no longer running."""
+    proc, descendant = _group(tmp_path)
+    real, state = os.killpg, {"killed": False}
+
+    def killpg(pgid, sig):
+        if not state["killed"]:
+            state["killed"] = True
+            real(pgid, sig)
+            raise PermissionError(1, "Operation not permitted")
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(orphan.os, "killpg", killpg)
+    try:
+        assert orphan.kill_group(proc, confirm_s=10.0)
+        assert _wait(lambda: _gone(descendant), 10)
+    finally:
+        monkeypatch.undo()
+        for pid in (proc.pid, descendant):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
 def test_orphan_pilot_uses_the_shared_group_kill():
     """#202: pilot.py kills its child's group through orphan.kill_group (the
     EPERM path above) and fails closed when it returns False, like
