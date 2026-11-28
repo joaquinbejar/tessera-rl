@@ -50,20 +50,38 @@ def check(pid: int) -> None:
         os.kill(os.getpid(), signal.SIGKILL)
 
 
-def members_running(pgid: int) -> bool | None:
-    """Whether any member of process group ``pgid`` is still running: a
-    member that ``ps`` lists with a state other than zombie. None when ``ps``
-    cannot be read, which the caller treats as not confirmed. A zombie runs
-    nothing and cannot fork, so a group of zombies only waits to be reaped."""
+def parse_group(ps_out: str, pgid: int) -> tuple[bool | None, list[str]]:
+    """From ``ps -A -o pid=,pgid=,stat=`` output: whether any member of group
+    ``pgid`` may still run, and the members as ``pid:stat``. A member is not
+    running when its state is zombie (``Z``) or carries macOS's ``E`` flag,
+    "trying to exit": a SIGKILLed process shows ``E`` (``?E``, ``?Es``, or
+    a run state plus ``E``) until it becomes a zombie, which under load can
+    take longer than the confirmation window (issue #807). Neither runs user
+    code nor can fork. None when the output has no well-formed row."""
+    rows = [line.split() for line in ps_out.splitlines()]
+    rows = [r for r in rows if len(r) >= 3]
+    if not rows:
+        return None, []
+    members = [r for r in rows if r[1] == str(pgid)]
+    running = any(not r[2].startswith("Z") and "E" not in r[2] for r in members)
+    return running, [f"{r[0]}:{r[2]}" for r in members]
+
+
+def group_view(pgid: int) -> tuple[bool | None, list[str]]:
+    """``parse_group`` on a fresh ``ps``; (None, []) when it cannot be read."""
     try:
-        out = subprocess.run(["ps", "-A", "-o", "pgid=,stat="], capture_output=True, text=True,
+        out = subprocess.run(["ps", "-A", "-o", "pid=,pgid=,stat="], capture_output=True, text=True,
                              timeout=10, check=True).stdout  # fmt: skip
     except (OSError, subprocess.SubprocessError):
-        return None
-    rows = [line.split() for line in out.splitlines()]
-    if not any(len(r) >= 2 for r in rows):
-        return None
-    return any(len(r) >= 2 and r[0] == str(pgid) and not r[1].startswith("Z") for r in rows)
+        return None, []
+    return parse_group(out, pgid)
+
+
+def members_running(pgid: int) -> bool | None:
+    """Whether any member of process group ``pgid`` may still run (see
+    ``parse_group``). None when ``ps`` cannot be read, which the caller
+    treats as not confirmed."""
+    return group_view(pgid)[0]
 
 
 def kill_group(proc, confirm_s: float = KILL_CONFIRM_S) -> bool:
@@ -79,8 +97,11 @@ def kill_group(proc, confirm_s: float = KILL_CONFIRM_S) -> bool:
     members ``ps`` shows are all zombies (or none) is gone too: members
     already killed but not yet reaped by their new parent keep macOS's EPERM
     for as long as reaping takes, which under load can outlast the window
-    (issue #807). A member that still runs, or a ``ps`` that cannot be read,
-    keeps the kill unconfirmed."""
+    (issue #807); so is one whose members are exiting (``E``). A member that
+    still runs, or a ``ps`` that cannot be read, keeps the kill unconfirmed.
+    The check runs once more when the window ends. An unconfirmed kill writes
+    one line to stderr with the leader's exit status and the group's members
+    as ``ps`` last showed them, so a failure says what was left."""
     try:
         os.killpg(proc.pid, signal.SIGKILL)
         return True
@@ -100,6 +121,13 @@ def kill_group(proc, confirm_s: float = KILL_CONFIRM_S) -> bool:
             if proc.poll() is not None and members_running(proc.pid) is False:
                 return True
         time.sleep(0.05)
+    leader = proc.poll()
+    if leader is not None and members_running(proc.pid) is False:
+        return True
+    running, members = group_view(proc.pid)
+    shown = " ".join(members) if members else ("none" if running is not None else "ps unreadable")
+    sys.stderr.write(f"orphan.kill_group: {NOT_CONFIRMED}: leader {proc.pid} poll={leader}, "
+                     f"group {proc.pid} members (pid:stat) {shown}\n")  # fmt: skip
     return False
 
 
