@@ -151,8 +151,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.repository == 'joaquinbejar/tessera-rl'
     name: W1 (aarch64-unknown-linux-gnu)
     runs-on: ubuntu-24.04-arm
-    # W1 builds W0 too, for the comparison (wheel_job.sh): two wheels.
-    timeout-minutes: 150
+    # W1 builds W0 too, for the comparison (wheel_job.sh): two wheels. The
+    # wheels runs r2 to r4 of #786 took 14.1 to 19.0 minutes here (#770).
+    timeout-minutes: 60
     permissions:
       contents: read
     container:
@@ -271,8 +272,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.repository == 'joaquinbejar/tessera-rl'
     name: W1 (aarch64-unknown-linux-musl)
     runs-on: ubuntu-24.04-arm
-    # W1 builds W0 too, for the comparison (wheel_job.sh): two wheels.
-    timeout-minutes: 150
+    # W1 builds W0 too, for the comparison (wheel_job.sh): two wheels. The
+    # wheels runs r2 to r4 of #786 took 14.1 to 19.0 minutes here (#770).
+    timeout-minutes: 60
     permissions:
       contents: read
     # No job container (#790): GitHub's runner refuses JavaScript actions

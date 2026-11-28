@@ -280,7 +280,7 @@ def test_wheels_w1_legs_are_x86_64_linux_and_both_aarch64_linux():
         assert run[-1] == "wheel", job
         assert re.search(r"^    name: W1 \(aarch64-unknown-linux-(gnu|musl)\)$", _job(job), re.M), job
         assert "determinism-w0.json" in _job(job) and "compare.json" in _job(job), job
-        assert re.search(r"^    timeout-minutes: 150$", _job(job), re.M), job
+        assert re.search(r"^    timeout-minutes: 60$", _job(job), re.M), job
         w1.add(job)
     for job in WHEEL_JOBS:
         if job not in w1:
