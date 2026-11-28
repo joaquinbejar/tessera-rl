@@ -27,6 +27,7 @@ This is the harness of `docs/reviews/gpu-split-plan.md` r5, sha256 `52b0ac29`. I
 | `ocean-mp` | 2 x 4096 agents, Multiprocessing (fork by default on Linux) |
 | `tessera-w1` | 8192 agents, 1 worker |
 | `tessera-w2` | 8192 agents, 2 workers |
+| `tessera-mp` | 2 x 4096 agents, Multiprocessing, as `ocean-mp` (ADR-0103) |
 
 The configuration is PufferLib's `cartpole.ini` over `default.ini`:
 
