@@ -9,6 +9,10 @@ import pathlib
 import subprocess
 
 import pytest
+from posix_tools import posix_bash
+
+# Runs scripts/lock_subset.sh under bash (#801).
+pytestmark = posix_bash
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "lock_subset.sh"

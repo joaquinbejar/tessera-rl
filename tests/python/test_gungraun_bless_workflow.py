@@ -253,7 +253,7 @@ def test_gungraun_bless_run_blocks_parse_under_dash(tmp_path):
     dash = _dash()
     for k, script in enumerate(_run_scripts(BLESS)):
         f = tmp_path / f"run{k}.sh"
-        f.write_text(_block(script))
+        f.write_text(_block(script), newline="\n")
         p = subprocess.run([dash, "-n", str(f)], capture_output=True, text=True, check=False)
         assert p.returncode == 0, (script, p.stderr)
 
@@ -264,7 +264,7 @@ def test_gungraun_bless_run_blocks_pass_shellcheck_as_sh(tmp_path):
         pytest.skip("shellcheck is not installed")
     for k, script in enumerate(_run_scripts(BLESS)):
         f = tmp_path / f"run{k}.sh"
-        f.write_text(_block(script))
+        f.write_text(_block(script), newline="\n")
         p = subprocess.run([shellcheck, "-s", "sh", "-S", "warning", str(f)], capture_output=True, text=True, check=False)
         assert p.returncode == 0, (script, p.stdout)
 
@@ -289,7 +289,7 @@ def _head_block():
 def test_gungraun_bless_head_step_runs_under_sh_e(tmp_path, commit, ok):
     dash = _dash()
     f = tmp_path / "head.sh"
-    f.write_text(_head_block())
+    f.write_text(_head_block(), newline="\n")
     out = tmp_path / "output"
     out.write_text("")
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "COMMIT": commit, "GITHUB_OUTPUT": str(out)}

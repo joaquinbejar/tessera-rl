@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from posix_tools import shebang_fakes
 
 HERE = Path(__file__).resolve().parent
 TARGET = HERE / "test_changelog_draft.py"
@@ -41,6 +42,7 @@ def test_changelog_draft_without_git_on_path_skips_the_git_tests(tmp_path: Path)
     assert "git is not on PATH: these tests build fixture git repositories (#644)" in out
 
 
+@shebang_fakes
 def test_changelog_draft_git_off_the_system_path_is_the_git_used(tmp_path: Path):
     """A git on PATH but not in /usr/bin:/bin (manylinux_2_28, #644) runs the
     fixtures: the child's only PATH entry is a logging wrapper around the real
