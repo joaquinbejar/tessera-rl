@@ -249,6 +249,12 @@ def test_wheels_windows_job_is_hosted_guarded_and_pinned():
 WHEEL_JOBS = ["linux", "linux-aarch64", "macos", "musl-x86_64", "musl-aarch64", "windows"]
 
 
+def test_wheels_preflight_runs_on_xaskar_not_m4():
+    # Every leg waits on preflight's outputs; on m4 a stopped runner held run 46167070408.
+    assert re.search(r"^    runs-on: \[self-hosted, xaskar\]$", _job("preflight"), re.M)
+    assert "m4" not in re.search(r"^    runs-on: (.*)$", _job("preflight"), re.M).group(1)
+
+
 def test_wheels_preflight_outputs_the_commit_and_its_time():
     # #654: the legs' images have no git, so preflight derives both.
     job = _job("preflight")

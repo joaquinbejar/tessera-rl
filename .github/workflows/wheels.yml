@@ -39,7 +39,9 @@ jobs:
     # `concurrency` serializes only this workflow, so other tessera CI is checked.
     # It is a check at start, not a lock: the scheduled window is what prevents
     # an overlap with work that starts later.
-    runs-on: [self-hosted, m4]
+    # On xaskar, not m4: every leg needs its outputs, so a stopped m4 runner
+    # held the whole run (46167070408); xaskar also runs the x86-64 leg.
+    runs-on: [self-hosted, xaskar]
     timeout-minutes: 5
     # The commit and its time for the reproducible SBOMs (#654): the legs'
     # images have no git, so they are derived here and passed to every leg.
