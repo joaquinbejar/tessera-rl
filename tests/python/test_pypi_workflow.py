@@ -15,6 +15,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from posix_tools import posix_bash, sha256_tool
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
@@ -400,6 +401,7 @@ def _verify(artifacts, tag=TAG, commit=COMMIT, out=None):
 
 
 @long_paths
+@sha256_tool
 def test_pypi_verify_accepts_the_six_wheels_and_writes_sums(tmp_path):
     arts = tmp_path / "a"
     _good(arts)
@@ -577,19 +579,8 @@ def _run_head_step(tmp_path, ref="tag " + "1" * 40, tagobj="commit " + COMMIT, r
     return p, out.read_text()
 
 
-def _usable_bash():
-    """A POSIX bash on PATH. On Windows, System32's bash.exe is the WSL
-    launcher, which does not run these scripts on Windows paths."""
-    found = shutil.which("bash")
-    if found is None:
-        return False
-    if sys.platform == "win32":
-        system = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
-        return Path(found).parent.resolve() != system.resolve()
-    return True
-
-
-bash = pytest.mark.skipif(not _usable_bash(), reason="needs a POSIX bash (not the WSL launcher)")
+# Shared with the other tool tests (#801): it runs bash as the tests do.
+bash = posix_bash
 
 
 @bash

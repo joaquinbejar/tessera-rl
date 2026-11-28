@@ -12,6 +12,7 @@ import subprocess
 import sys
 
 import pytest
+from posix_tools import shebang_fakes
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
@@ -509,6 +510,7 @@ def _failing_cargo(tmp_path):
     return _fake_cargo(tmp_path, "echo 'cargo broke' >&2\nexit 101\n")
 
 
+@shebang_fakes
 def test_entries_lint_on_the_tree_reports_pyo3_macros(tmp_path):
     # The copy-mode skip (#426) must not turn the dependency check off on
     # the tree itself.
@@ -530,6 +532,7 @@ def test_entries_lint_on_copies_does_not_run_cargo(tmp_path):
     assert run.returncode == 0, run.stdout + run.stderr
 
 
+@shebang_fakes
 def test_entries_lint_on_the_tree_reports_a_cargo_failure(tmp_path):
     run = subprocess.run([sys.executable, str(SCRIPTS / "check_py_entries.py")],
                          capture_output=True, text=True, cwd=ROOT, env=_failing_cargo(tmp_path))

@@ -15,3 +15,6 @@ benches/gungraun/**/*.base@* text eol=lf
 crates/*/tests/fixtures/formats/*.bin binary
 crates/*/tests/fixtures/formats/*.hash text eol=lf
 tests/python/fixtures/formats/*.json text eol=lf
+
+# tools/pgo/kernels.toml is pinned by SHA-256 in decide.py and pgo_w2_build.sh (#801).
+tools/pgo/kernels.toml text eol=lf

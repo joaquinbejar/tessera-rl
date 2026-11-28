@@ -4,6 +4,8 @@
 import re
 from pathlib import Path
 
+from posix_tools import posix_bash
+
 ROOT = Path(__file__).resolve().parents[2]
 BURN = ROOT / "integrations" / "burn"
 WORKSPACE = (BURN / "Cargo.toml").read_text()
@@ -115,6 +117,7 @@ def _run(tmp_path, base, head, *prefixes):
     return subprocess.run(["bash", str(PATHS), base, head, *prefixes], cwd=tmp_path, capture_output=True, text=True)
 
 
+@posix_bash
 def test_paths_changed_true_only_for_a_listed_prefix(tmp_path):
     git, base = _repo(tmp_path)
     (tmp_path / "b").mkdir()
@@ -126,6 +129,7 @@ def test_paths_changed_true_only_for_a_listed_prefix(tmp_path):
     assert _run(tmp_path, base, head, "a/", "b/").stdout == "changed=true\n"
 
 
+@posix_bash
 def test_paths_changed_unknown_or_zero_base_counts_as_changed(tmp_path):
     git, base = _repo(tmp_path)
     for b in ("", "0" * 40, "f" * 40):
@@ -133,6 +137,7 @@ def test_paths_changed_unknown_or_zero_base_counts_as_changed(tmp_path):
         assert p.returncode == 0 and p.stdout == "changed=true\n", (b, p.stdout, p.stderr)
 
 
+@posix_bash
 def test_paths_changed_needs_prefixes(tmp_path):
     git, base = _repo(tmp_path)
     assert _run(tmp_path, base, base).returncode == 2

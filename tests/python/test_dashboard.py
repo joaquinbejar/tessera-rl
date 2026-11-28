@@ -389,7 +389,7 @@ def flagship_root(root):
 
 
 def flagship_page(root):
-    return (build.build(root) / flagships.PAGE).read_text()
+    return (build.build(root) / flagships.PAGE).read_text(encoding="utf-8")
 
 
 def test_flagships_fixture_is_indicative_not_invalid(root):
