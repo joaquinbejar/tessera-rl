@@ -271,6 +271,74 @@ def test_orphan_kill_group_confirms_a_group_left_with_only_zombies(tmp_path, mon
                 pass
 
 
+@pytest.mark.parametrize(
+    "stat, running",
+    [("S", True), ("R", True), ("U", True), ("Ss", True), ("Z", False), ("?Es", False), ("?E", False),
+     ("UE", False), ("RE", False)],
+)
+def test_orphan_parse_group_counts_zombie_and_exiting_members_as_not_running(stat, running):
+    """#807 head 2: macOS's ps shows a SIGKILLed process with the ``E`` flag
+    ("trying to exit"), as ``?E`` or ``?Es`` and the like, until it is a
+    zombie; it runs nothing, like ``Z``. Other groups' rows do not count."""
+    out = f"  10    10 S\n  11    77 {stat}\n  12    99 R\n"
+    assert orphan.parse_group(out, 77) == (running, [f"11:{stat}"])
+
+
+def test_orphan_parse_group_reads_no_members_as_not_running_and_garbage_as_unreadable():
+    assert orphan.parse_group("  10    10 S\n", 77) == (False, [])
+    assert orphan.parse_group("", 77) == (None, [])
+    assert orphan.parse_group("garbage\n", 77) == (None, [])
+
+
+def test_orphan_kill_group_checks_once_more_when_the_window_ends(tmp_path, monkeypatch):
+    """#807 head 2: with no time left in the window (``confirm_s=0``), the
+    loop never runs; the leader is already reaped and ps shows no member
+    running, so the final check alone confirms the kill."""
+    proc, descendant = _group(tmp_path)
+    proc.kill()
+    proc.wait(timeout=30)
+
+    def killpg(pgid, sig):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(orphan.os, "killpg", killpg)
+    monkeypatch.setattr(orphan, "members_running", lambda pgid: False)
+    try:
+        assert orphan.kill_group(proc, confirm_s=0.0)
+    finally:
+        monkeypatch.undo()
+        try:
+            os.kill(descendant, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+def test_orphan_kill_group_unconfirmed_says_what_was_left(tmp_path, monkeypatch, capsys):
+    """#807 head 2: an unconfirmed kill writes the leader's exit status and
+    the group's members with their ps state to stderr; here the descendant
+    still runs, so it is listed with a running state."""
+    proc, descendant = _group(tmp_path)
+
+    def killpg(pgid, sig):
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(orphan.os, "killpg", killpg)
+    try:
+        assert not orphan.kill_group(proc, confirm_s=0.3)
+        err = capsys.readouterr().err
+        assert orphan.NOT_CONFIRMED in err
+        assert f"leader {proc.pid} poll=-{int(signal.SIGKILL)}" in err
+        assert f"{descendant}:" in err
+    finally:
+        monkeypatch.undo()
+        for pid in (proc.pid, descendant):
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        proc.wait(timeout=30)
+
+
 def test_orphan_pilot_uses_the_shared_group_kill():
     """#202: pilot.py kills its child's group through orphan.kill_group (the
     EPERM path above) and fails closed when it returns False, like
