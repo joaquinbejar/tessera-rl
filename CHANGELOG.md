@@ -215,6 +215,7 @@ the API is not stable, and any 0.x release may break it.
 
 ### Fixed
 
+- `test_pypi_verify_accepts_the_six_wheels_and_writes_sums` checks the written `SHA256SUMS` in Python instead of running `shasum`, which on Windows resolved to Git's extension-less script that `subprocess` cannot start (#801, wheels run 46167300616).
 - The Python suite passes on the Windows wheel runner (#801): tests that shell out to `bash` skip when `bash` is the WSL launcher (Windows finds System32's before PATH), as do tests that need `#!/bin/sh` fakes on PATH or a sha256 tool; the gungraun bless tests write their scripts with LF, the flagship dashboard test reads UTF-8, and `tools/pgo/kernels.toml`, pinned by SHA-256, is checked out with LF.
 - The tracked-path length test runs `git` with `safe.directory=*`, so it passes in the wheel containers, which run as root over a checkout owned by another user (#794).
 - `install_rustup.sh` and `wheel_job.sh` hash files from stdin, so a Windows path with backslashes no longer makes GNU `sha256sum` prefix its output with `\` and fail the comparison (#795, #797).
