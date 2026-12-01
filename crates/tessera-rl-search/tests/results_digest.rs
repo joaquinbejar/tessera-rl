@@ -358,6 +358,9 @@ fn digest_leduc() -> u64 {
     dig.0
 }
 
+/// A named scenario of the digest.
+type Scenario = (&'static str, fn() -> u64);
+
 #[test]
 #[ignore = "the #825 A1 digest, compared between two builds by the gate"]
 #[expect(
@@ -365,7 +368,7 @@ fn digest_leduc() -> u64 {
     reason = "the digest is the output, read in the gate log"
 )]
 fn test_results_digest_matrix() {
-    let scenarios: [(&str, fn() -> u64); 8] = [
+    let scenarios: [Scenario; 8] = [
         ("puct", digest_puct),
         ("oldest", digest_oldest),
         ("noise", digest_noise),
