@@ -6,8 +6,6 @@
 //! sequences; the reference model is the former implementation (a copy
 //! of the list taken at `begin`).
 
-#![expect(clippy::unwrap_used, reason = "test setup unwraps")]
-
 use core::num::NonZeroU32;
 
 use tessera_rl_engine::{EnvPool, Masked, PoolOptions, Record, Reseed};
@@ -16,11 +14,11 @@ use tessera_rl_num::identity::Seed;
 
 use crate::{Evaluator, EvaluatorError, Eviction, Mcts, PuctConfig, SearchOptions, SearchPool};
 
-/// SplitMix64: a dependency-free generator for the seeded cases.
+/// `SplitMix64`: a dependency-free generator for the seeded cases.
 struct Mix(u64);
 
 impl Mix {
-    fn next(&mut self) -> u64 {
+    fn step(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
@@ -29,7 +27,7 @@ impl Mix {
     }
 
     fn below(&mut self, n: u64) -> u64 {
-        self.next() % n
+        self.step() % n
     }
 }
 
@@ -81,7 +79,7 @@ fn churn(s: &mut SearchPool<Connect4, Masked>, rng: &mut Mix, model: &mut Vec<u3
 
 #[test]
 fn test_journal_free_list_rollback_matches_full_copy() {
-    let mut hits = 0;
+    let mut hits = 0u32;
     for seed in 0..512 {
         let mut rng = Mix(seed);
         let mut s = pool(16, 1);
@@ -134,11 +132,13 @@ impl Evaluator<Connect4> for FailAt {
 fn test_journal_failed_run_restores_bit_identical_tree() {
     // Small capacities evict inside the call (free-list pops and pushes
     // interleave); the large one never evicts.
+    let mut crossed = 0u32;
     for (capacity, batch) in [(8, 2), (24, 4), (64, 8), (1_024, 8)] {
         for seed in 0..24 {
             let mut rng = Mix(seed ^ u64::from(capacity));
             let mut cfg = PuctConfig::default();
             cfg.simulations = 32;
+            cfg.batch_size = batch;
             let mut m = Mcts::new(pool(capacity, batch), cfg).unwrap();
             for _ in 0..rng.below(3) {
                 m.run(&mut FailAt { calls: 0, at: 0 }).unwrap();
