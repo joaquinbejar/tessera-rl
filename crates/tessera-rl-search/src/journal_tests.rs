@@ -136,9 +136,11 @@ fn test_journal_failed_run_restores_bit_identical_tree() {
     for (capacity, batch) in [(8, 2), (24, 4), (64, 8), (1_024, 8)] {
         for seed in 0..24 {
             let mut rng = Mix(seed ^ u64::from(capacity));
-            let mut cfg = PuctConfig::default();
-            cfg.simulations = 32;
-            cfg.batch_size = batch;
+            let cfg = PuctConfig {
+                simulations: 32,
+                batch_size: batch,
+                ..PuctConfig::default()
+            };
             let mut m = Mcts::new(pool(capacity, batch), cfg).unwrap();
             for _ in 0..rng.below(3) {
                 m.run(&mut FailAt { calls: 0, at: 0 }).unwrap();
