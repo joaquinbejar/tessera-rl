@@ -187,8 +187,9 @@ class Search:
     def run(self, evaluator, *, hashes: bool = True) -> None:
         """One search call with ``evaluator`` (see the module docs), or
         with an ``OnnxEvaluator``, which runs in Rust without a callback.
-        With ``hashes=False`` the evaluator's third argument is ``None``
-        (an ``OnnxEvaluator`` never receives hashes)."""
+        With ``hashes=False`` the evaluator's third argument is ``None``;
+        with an ``OnnxEvaluator``, which never receives hashes, the flag is
+        accepted and has no effect."""
         if isinstance(evaluator, OnnxEvaluator):
             # One session per search: built on the first call with this
             # evaluator, and again when another evaluator is passed.
