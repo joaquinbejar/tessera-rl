@@ -54,26 +54,34 @@ fn pool(capacity: u32, batch: u32) -> SearchPool<Connect4, Masked> {
     .unwrap()
 }
 
-/// Random pops and pushes of popped slots within one call.
-fn churn(s: &mut SearchPool<Connect4, Masked>, rng: &mut Mix, model: &mut Vec<u32>) {
+/// Random pops and pushes of popped slots within one call. Returns
+/// whether a pop lowered the journal's mark after a push of the same call
+/// (the case the low-water mark exists for).
+fn churn(s: &mut SearchPool<Connect4, Masked>, rng: &mut Mix, model: &mut Vec<u32>) -> bool {
     let mut held = Vec::new();
+    let (mut pushed, mut hit) = (false, false);
     for _ in 0..rng.below(40) {
         if rng.below(2) == 0 {
+            let below = s.journal.free_popped.len();
             let got = s.free_pop();
             assert_eq!(got, model.pop());
+            hit |= pushed && s.journal.free_popped.len() > below;
             held.extend(got);
         } else if !held.is_empty() {
             let i = usize::try_from(rng.below(u64::try_from(held.len()).unwrap())).unwrap();
             let slot = held.swap_remove(i);
             s.free_push(slot);
             model.push(slot);
+            pushed = true;
         }
         assert_eq!(&s.free, model);
     }
+    hit
 }
 
 #[test]
 fn test_journal_free_list_rollback_matches_full_copy() {
+    let mut hits = 0;
     for seed in 0..512 {
         let mut rng = Mix(seed);
         let mut s = pool(16, 1);
@@ -81,18 +89,20 @@ fn test_journal_free_list_rollback_matches_full_copy() {
         // Calls that commit move the list away from its initial order.
         for _ in 0..rng.below(4) {
             s.begin();
-            churn(&mut s, &mut rng, &mut model);
+            let _ = churn(&mut s, &mut rng, &mut model);
             s.finish();
             assert_eq!(s.free, model, "seed {seed}: finish keeps the changes");
         }
         let reference = s.free.clone();
         let before = s.tree_hash();
         s.begin();
-        churn(&mut s, &mut rng, &mut model);
+        hits += u32::from(churn(&mut s, &mut rng, &mut model));
         s.rollback();
         assert_eq!(s.free, reference, "seed {seed}: free list");
         assert_eq!(s.tree_hash(), before, "seed {seed}: tree");
     }
+    // The cases are not trivial: pops crossed below the mark after a push.
+    assert!(hits > 0, "no seed popped below the mark after a push");
 }
 
 /// Uniform priors; fails at the `at`-th evaluation of a call.
@@ -136,6 +146,8 @@ fn test_journal_failed_run_restores_bit_identical_tree() {
             let (before, free) = (m.pool().tree_hash(), m.pool().free.clone());
             let at = u32::try_from(rng.below(3)).unwrap() + 1;
             let failed = m.run(&mut FailAt { calls: 0, at });
+            // `rollback` keeps the journal's record of the failed call.
+            crossed += u32::from(!m.pool().journal.free_popped.is_empty());
             assert!(
                 failed.is_err(),
                 "cap {capacity} seed {seed}: injected at {at}"
@@ -150,4 +162,6 @@ fn test_journal_failed_run_restores_bit_identical_tree() {
             m.run(&mut FailAt { calls: 0, at: 0 }).unwrap();
         }
     }
+    // Some failed calls had taken slots from the starting free list.
+    assert!(crossed > 0, "no failed call popped below the mark");
 }
