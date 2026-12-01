@@ -9,10 +9,12 @@
 //! protected node, because protection climbs to every ancestor. Planning
 //! only marks scratch flags; the tree changes at the commit.
 //!
-//! The victims are drawn from a min-heap of `(alloc, slot)` built once per
-//! plan over the live unprotected nodes (O(capacity)), popped in order and
-//! skipping nodes doomed by an earlier victim's subtree: O(capacity +
-//! victims x log capacity) per plan instead of one full scan per victim
+//! The first victim is found by one scan. Evicting it frees its whole
+//! subtree, which is usually enough. Only when a plan needs more victims
+//! are they drawn from a min-heap of `(alloc, slot)` over the remaining
+//! candidates (built once, O(capacity)), popped in order and skipping
+//! nodes doomed by an earlier victim's subtree: O(capacity + victims x
+//! log capacity) for such a plan instead of one full scan per victim
 //! (#823). The order is the scan's: the lowest `alloc`, ties to the lowest
 //! slot. The heap is scratch storage of the plan (preallocated, reused,
 //! never part of the tree), so it needs no journal entry and no snapshot.
@@ -66,19 +68,30 @@ where
                 self.protect_path(p);
             }
         }
-        // The candidates: live and unprotected. Doomed flags only grow
-        // during the plan, so a popped doomed node is skipped.
+        // The first victim by one scan: evicting the oldest node frees its
+        // whole subtree, so most plans need no second victim (#823).
+        let Some(first) = self.oldest_evictable() else {
+            return Err(SearchError::Exhausted);
+        };
+        let mut freed = available + self.doom_subtree(first);
+        self.evict_roots.push(first);
+        if freed >= need {
+            return Ok(());
+        }
+        // More victims: a heap of the remaining candidates, live,
+        // unprotected and not doomed. Doomed flags only grow during the
+        // plan, so a popped doomed node is skipped.
         let mut order = core::mem::take(&mut self.evict_order);
         order.clear();
         for (slot, n) in (0u32..).zip(&self.nodes) {
-            let protected = self.protected.get(slot as usize).copied().unwrap_or(true);
-            if n.live && !protected {
+            let blocked = self.protected.get(slot as usize).copied().unwrap_or(true)
+                || self.doomed.get(slot as usize).copied().unwrap_or(true);
+            if n.live && !blocked {
                 order.push(Reverse((n.alloc, slot)));
             }
         }
         // In place: `From<Vec<T>>` heapifies the vector without allocating.
         let mut heap = BinaryHeap::from(order);
-        let mut freed = available;
         let mut result = Ok(());
         while freed < need {
             let Some(Reverse((_, victim))) = heap.pop() else {
@@ -137,8 +150,7 @@ where
     }
 
     /// The live, unprotected, not yet doomed node with the lowest
-    /// allocation number (the reference scan).
-    #[cfg(test)]
+    /// allocation number, ties to the lowest slot.
     fn oldest_evictable(&self) -> Option<u32> {
         let mut best: Option<(u64, u32)> = None;
         for (slot, n) in (0u32..).zip(&self.nodes) {

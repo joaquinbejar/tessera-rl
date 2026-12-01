@@ -80,7 +80,8 @@ fn grow(s: &mut SearchPool<Connect4, Masked>, rng: &mut Mix, steps: u64) {
 
 #[test]
 fn test_evict_plan_by_heap_matches_scan() {
-    let mut planned_victims = 0u32;
+    // Plans by number of victims: 1 (the scan alone), 2, and more (the heap).
+    let mut by_count = [0u32; 3];
     for (capacity, batch) in [(8u32, 2u32), (24, 4), (64, 8)] {
         for seed in 0..64u64 {
             let mut rng = Mix(seed ^ (u64::from(capacity) << 32));
@@ -119,10 +120,54 @@ fn test_evict_plan_by_heap_matches_scan() {
                 assert_eq!(s.evict_roots, scan_roots, "{ctx}: victims");
                 assert_eq!(s.doomed, scan_doomed, "{ctx}: doomed");
                 assert!(s.evict_order.is_empty(), "{ctx}: scratch heap emptied");
-                planned_victims += u32::try_from(s.evict_roots.len()).unwrap();
+                match s.evict_roots.len() {
+                    0 => {}
+                    1 => by_count[0] += 1,
+                    2 => by_count[1] += 1,
+                    _ => by_count[2] += 1,
+                }
             }
         }
     }
-    // The cases are not trivial: plans chose victims.
-    assert!(planned_victims > 0, "no plan chose a victim");
+    // The cases are not trivial: plans chose victims. Plans of exactly
+    // 1, 2 and many victims are forced in the next test.
+    assert!(
+        by_count.iter().sum::<u32>() > 0,
+        "victims per plan: {by_count:?}"
+    );
+}
+
+/// A tree whose oldest unprotected nodes are leaves (every inner node is
+/// held): each victim frees one slot, so a plan needs one victim per
+/// missing slot, all drawn through the heap after the first.
+#[test]
+fn test_evict_plan_many_leaf_victims_matches_scan() {
+    let mut s = pool(64, 8);
+    let root = s.root();
+    let mut level1 = [root; 7];
+    let requests: Vec<_> = (0..7).map(|a| (root, a)).collect();
+    s.expand(&requests, &mut level1).unwrap();
+    for &h in &level1 {
+        let mut out = [h; 7];
+        let requests: Vec<_> = (0..7).map(|a| (h, a)).collect();
+        s.expand(&requests, &mut out).unwrap();
+        s.hold(h).unwrap();
+    }
+    // 1 + 7 + 49 = 57 live nodes, 7 free slots.
+    assert_eq!(live(&s).len(), 57);
+    s.planned.clear();
+    // need 8 takes 1 victim (the scan alone), 9 takes 2, then more (heap).
+    for need in 8..=30 {
+        let by_scan = s.plan_evictions_by_scan(need);
+        let (scan_roots, scan_doomed) = (s.evict_roots.clone(), s.doomed.clone());
+        let by_heap = s.plan_evictions(need);
+        assert_eq!(by_heap, by_scan, "need {need}: result");
+        assert_eq!(s.evict_roots, scan_roots, "need {need}: victims");
+        assert_eq!(s.doomed, scan_doomed, "need {need}: doomed");
+        assert_eq!(
+            s.evict_roots.len(),
+            need - 7,
+            "need {need}: one leaf per slot"
+        );
+    }
 }

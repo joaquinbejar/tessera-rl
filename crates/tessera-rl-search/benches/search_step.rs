@@ -3,11 +3,13 @@
 //! Search costs on Connect Four: one batched expansion of the root's 7
 //! children, and one PUCT call of 256 simulations (selection, batched
 //! expansion, evaluation by a uniform evaluator, and backup), and the same
-//! call on a full tree of 1024 and of 16384 nodes under `Eviction::Oldest`.
+//! call on a full tree of 1024 and of 16384 nodes under `Eviction::Oldest`,
+//! and an expansion of 64 children whose plan needs 64 victims.
 
 #![expect(clippy::unwrap_used, reason = "bench setup unwraps")]
 
 use core::num::NonZeroU32;
+use std::collections::VecDeque;
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
@@ -15,7 +17,7 @@ use tessera_rl_engine::{EnvPool, Masked, PoolOptions, Record, Reseed};
 use tessera_rl_games::{Connect4, Connect4Config};
 use tessera_rl_num::identity::Seed;
 use tessera_rl_search::{
-    Evaluator, EvaluatorError, Eviction, Mcts, PuctConfig, SearchOptions, SearchPool,
+    Evaluator, EvaluatorError, Eviction, Mcts, NodeHandle, PuctConfig, SearchOptions, SearchPool,
 };
 
 struct Uniform;
@@ -50,6 +52,39 @@ fn pool(capacity: u32, batch: u32) -> SearchPool<Connect4, Masked> {
     );
     o.eviction = Eviction::Oldest;
     SearchPool::new(Connect4Config {}, o, &root(), EnvPool::with_masks).unwrap()
+}
+
+/// Edges of the fourth ply below the root (2401), and a pool of capacity
+/// 2737 holding every node of the first three plies (held, so never
+/// evicted) and all fourth-ply leaves but the last 64 (#823).
+fn many_victims_pool() -> (SearchPool<Connect4, Masked>, Vec<(NodeHandle, u32)>) {
+    let mut s = pool(2_737, 64);
+    let children = |frontier: &[NodeHandle]| -> Vec<(NodeHandle, u32)> {
+        frontier
+            .iter()
+            .flat_map(|&h| (0..7).map(move |a| (h, a)))
+            .collect()
+    };
+    let mut frontier = vec![s.root()];
+    for _ in 0..3 {
+        let mut next = Vec::new();
+        for chunk in children(&frontier).chunks(64) {
+            let mut out = vec![s.root(); chunk.len()];
+            s.expand(chunk, &mut out).unwrap();
+            next.extend_from_slice(&out);
+        }
+        for &h in &next {
+            s.hold(h).unwrap();
+        }
+        frontier = next;
+    }
+    let edges = children(&frontier);
+    let (built, _) = edges.split_at(edges.len() - 64);
+    for chunk in built.chunks(64) {
+        let mut out = vec![s.root(); chunk.len()];
+        s.expand(chunk, &mut out).unwrap();
+    }
+    (s, edges)
 }
 
 fn bench(c: &mut Criterion) {
@@ -93,6 +128,29 @@ fn bench(c: &mut Criterion) {
             });
         });
     }
+    // Many victims per plan (#823): every inner node is held, so each
+    // expansion of 64 children into a full pool evicts the 64 oldest
+    // fourth-ply leaves, one slot each. The evicted leaves' edges are the
+    // next iteration's requests, so the pool stays full and the plan
+    // always needs 64 victims.
+    let (mut s, edges) = many_victims_pool();
+    let (built, rest) = edges.split_at(edges.len() - 64);
+    let mut live: VecDeque<_> = built.iter().copied().collect();
+    let mut pending: VecDeque<_> = rest.iter().copied().collect();
+    live.reserve(64);
+    pending.reserve(64);
+    let mut requests = Vec::with_capacity(64);
+    let mut out = vec![s.root(); 64];
+    group.bench_function("expand_64_many_victims", |b| {
+        b.iter(|| {
+            requests.clear();
+            requests.extend(pending.drain(..));
+            s.expand(black_box(&requests), &mut out).unwrap();
+            pending.extend(live.drain(..64));
+            live.extend(requests.iter().copied());
+            black_box(out.first().copied());
+        });
+    });
     group.finish();
 }
 
