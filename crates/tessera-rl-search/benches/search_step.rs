@@ -2,7 +2,8 @@
 
 //! Search costs on Connect Four: one batched expansion of the root's 7
 //! children, and one PUCT call of 256 simulations (selection, batched
-//! expansion, evaluation by a uniform evaluator, and backup).
+//! expansion, evaluation by a uniform evaluator, and backup), and the same
+//! call on a full tree of 1024 and of 16384 nodes under `Eviction::Oldest`.
 
 #![expect(clippy::unwrap_used, reason = "bench setup unwraps")]
 
@@ -75,6 +76,23 @@ fn bench(c: &mut Criterion) {
             black_box(m.select_action(0.0).unwrap());
         });
     });
+    // A full tree under Eviction::Oldest (#823): the tree persists across
+    // iterations, so after the warm-up expansions evict.
+    for capacity in [1_024u32, 16_384] {
+        let mut m = Mcts::new(pool(capacity, 8), cfg).unwrap();
+        m.pool_mut().set_root(&start).unwrap();
+        // Warm-up: about twice the capacity in new nodes (up to 256 per
+        // call), so the pool has filled and is evicting.
+        for _ in 0..2 * capacity / 256 + 1 {
+            m.run(&mut Uniform).unwrap();
+        }
+        group.bench_function(format!("puct_256_full_oldest_{capacity}"), |b| {
+            b.iter(|| {
+                m.run(&mut Uniform).unwrap();
+                black_box(m.select_action(0.0).unwrap());
+            });
+        });
+    }
     group.finish();
 }
 

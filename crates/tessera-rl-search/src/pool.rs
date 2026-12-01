@@ -185,6 +185,8 @@ pub struct SearchPool<E: Environment, M: MaskProvider<E>> {
     pub(crate) doomed: Vec<bool>,
     pub(crate) stack: Vec<u32>,
     pub(crate) evict_roots: Vec<u32>,
+    /// Scratch heap storage of eviction planning, `capacity` entries.
+    pub(crate) evict_order: Vec<core::cmp::Reverse<(u64, u32)>>,
     pub(crate) planned: Vec<Planned>,
     pub(crate) act_buf: Vec<i32>,
     /// The stepped children's records, taken before the commit.
@@ -387,6 +389,7 @@ where
             doomed: vec![false; cap],
             stack: Vec::with_capacity(cap),
             evict_roots: Vec::with_capacity(cap),
+            evict_order: Vec::with_capacity(cap),
             planned: Vec::with_capacity(idx(batch)),
             act_buf: vec![0; idx(batch).saturating_mul(agents).saturating_mul(heads)],
             child_records: vec![*root; idx(batch)],

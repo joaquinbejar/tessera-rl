@@ -8,6 +8,17 @@
 //! with its whole subtree; a subtree of an evictable node holds no
 //! protected node, because protection climbs to every ancestor. Planning
 //! only marks scratch flags; the tree changes at the commit.
+//!
+//! The victims are drawn from a min-heap of `(alloc, slot)` built once per
+//! plan over the live unprotected nodes (O(capacity)), popped in order and
+//! skipping nodes doomed by an earlier victim's subtree: O(capacity +
+//! victims x log capacity) per plan instead of one full scan per victim
+//! (#823). The order is the scan's: the lowest `alloc`, ties to the lowest
+//! slot. The heap is scratch storage of the plan (preallocated, reused,
+//! never part of the tree), so it needs no journal entry and no snapshot.
+
+use core::cmp::Reverse;
+use std::collections::BinaryHeap;
 
 use tessera_rl_core::{AdaptiveValues, Environment, RecordLayout};
 use tessera_rl_engine::MaskProvider;
@@ -55,6 +66,65 @@ where
                 self.protect_path(p);
             }
         }
+        // The candidates: live and unprotected. Doomed flags only grow
+        // during the plan, so a popped doomed node is skipped.
+        let mut order = core::mem::take(&mut self.evict_order);
+        order.clear();
+        for (slot, n) in (0u32..).zip(&self.nodes) {
+            let protected = self.protected.get(slot as usize).copied().unwrap_or(true);
+            if n.live && !protected {
+                order.push(Reverse((n.alloc, slot)));
+            }
+        }
+        // In place: `From<Vec<T>>` heapifies the vector without allocating.
+        let mut heap = BinaryHeap::from(order);
+        let mut freed = available;
+        let mut result = Ok(());
+        while freed < need {
+            let Some(Reverse((_, victim))) = heap.pop() else {
+                result = Err(SearchError::Exhausted);
+                break;
+            };
+            if self.doomed.get(victim as usize).copied().unwrap_or(true) {
+                continue;
+            }
+            freed += self.doom_subtree(victim);
+            self.evict_roots.push(victim);
+        }
+        let mut order = heap.into_vec();
+        order.clear();
+        self.evict_order = order;
+        result
+    }
+
+    /// The scan this module used before #823, kept as the reference of
+    /// the property test: [`Self::plan_evictions`] with one full scan
+    /// ([`Self::oldest_evictable`]) per victim.
+    #[cfg(test)]
+    pub(crate) fn plan_evictions_by_scan(&mut self, need: usize) -> Result<(), SearchError> {
+        self.evict_roots.clear();
+        let available = self.free.len();
+        if available >= need {
+            return Ok(());
+        }
+        if self.eviction == Eviction::Strict {
+            return Err(SearchError::CapacityExceeded {
+                capacity: self.capacity,
+            });
+        }
+        self.protected.fill(false);
+        self.doomed.fill(false);
+        self.protect_path(self.root);
+        for slot in 0..self.capacity {
+            if self.node(slot).is_some_and(|n| n.live && n.holds > 0) {
+                self.protect_path(slot);
+            }
+        }
+        for i in 0..self.planned.len() {
+            if let Some(p) = self.planned.get(i).map(|p| p.parent) {
+                self.protect_path(p);
+            }
+        }
         let mut freed = available;
         while freed < need {
             let Some(victim) = self.oldest_evictable() else {
@@ -67,7 +137,8 @@ where
     }
 
     /// The live, unprotected, not yet doomed node with the lowest
-    /// allocation number.
+    /// allocation number (the reference scan).
+    #[cfg(test)]
     fn oldest_evictable(&self) -> Option<u32> {
         let mut best: Option<(u64, u32)> = None;
         for (slot, n) in (0u32..).zip(&self.nodes) {
