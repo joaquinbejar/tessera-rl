@@ -421,7 +421,7 @@ impl Shared {
 
     /// The slot of sequence `seq`.
     fn slot(&self, seq: u64) -> &JobSlot {
-        if is_odd(seq) { &*self.odd } else { &*self.even }
+        if is_odd(seq) { &self.odd } else { &self.even }
     }
 
     /// Waits until `done(word)` holds: a bounded spin, then blocking. Used

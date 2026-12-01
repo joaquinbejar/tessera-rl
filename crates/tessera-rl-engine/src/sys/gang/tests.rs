@@ -5,7 +5,7 @@
 
 use core::num::NonZeroUsize;
 
-use super::{Faults, Gang, GangOptions, Job, JobSlot, Shared};
+use super::{Faults, Gang, GangOptions, Job};
 use crate::buffer::claim::Cursors;
 use crate::error::EngineError;
 use crate::sys::sync::{Arc, AtomicBool, AtomicUsize, Ordering, thread};
@@ -967,6 +967,7 @@ fn test_gang_dynamic_claims_with_a_dead_worker_backstop_complete_then_report() {
 #[cfg(not(loom))]
 #[test]
 fn test_gang_shared_hot_fields_do_not_share_cache_lines() {
+    use super::{JobSlot, Shared};
     use core::mem::{align_of, offset_of};
     assert_eq!(align_of::<Shared>(), 128);
     let hot = [
@@ -1012,6 +1013,10 @@ fn test_gang_shared_hot_fields_do_not_share_cache_lines() {
 #[test]
 fn test_gang_native_run_without_waker_wakes_the_blocked_caller() {
     let mut opts = address_options(4);
+    // Linux and Windows always have an address wait; elsewhere it may be
+    // absent, and the park path keeps its waker.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    assert!(opts.native.is_some(), "no native address wait detected");
     if opts.native.is_none() {
         return;
     }
