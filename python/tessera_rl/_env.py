@@ -36,6 +36,10 @@ import numpy as np
 
 from tessera_rl import _envs, _native, _render
 
+# Bound once for the per-call wrap (#837).
+_asarray = np.asarray
+_tuple_new = tuple.__new__
+
 
 class Step(NamedTuple):
     """The outputs of one call: borrowed read-only views or owned arrays.
@@ -293,6 +297,9 @@ class Env:
         state_leaves = layout.get("state_leaves", ())
         self._state_leaves = [(name or "state", np.dtype(dtype), tuple(shape)) for name, dtype, shape, *_ in state_leaves]
         self._state: dict[str, np.ndarray] | None = None
+        # Fixed at construction, for the per-call wrap (#837).
+        self._borrowed: bool = self.outputs == "borrowed"
+        self._obs_names: tuple[str, ...] = tuple(name for name, _, _ in self._leaves)
 
     def reset(self, seed: int | None = None, ids=None) -> Step | list[HalfStep] | AsyncStep | None:
         """Resets every instance; a new seed base if ``seed`` is given.
@@ -487,6 +494,48 @@ class Env:
         return _discrete_actions(actions)
 
     def _wrap(self, out: dict, rows: int | None = None) -> Step:
+        if self._borrowed:
+            return self._wrap_borrowed(out, rows)
+        return self._wrap_owned(out, rows)
+
+    def _wrap_borrowed(self, out: dict, rows: int | None) -> Step:
+        """``_wrap`` in borrowed mode: zero-copy read-only arrays over the
+        native views (the buffer protocol carries dtype and shape), one fresh
+        array per view per call (#837: the rest is set up once per env)."""
+        whole = rows is None
+        self._last_out = out if whole else None
+        self._last_terminal = out.get("terminal_observations") if whole else None
+        raw = out.get("state")
+        self._state = (
+            None
+            if raw is None
+            else {name: _asarray(v) for (name, _, _), v in zip(self._state_leaves, raw, strict=True)}
+        )
+        views = out["observations"]
+        names = self._obs_names
+        if len(names) == 1 and len(views) == 1:
+            obs = {names[0]: _asarray(views[0])}
+        else:
+            obs = {name: _asarray(v) for name, v in zip(names, views, strict=True)}
+        # Positional, in `Step` field order: the same `Step` as keyword
+        # construction, without the keyword binding.
+        return _tuple_new(
+            Step,
+            (
+                obs,
+                _asarray(out["rewards"]),
+                _asarray(out["agent_terminated"]),
+                _asarray(out["agent_truncated"]),
+                _asarray(out["alive"]),
+                _asarray(out["episode_terminated"]),
+                _asarray(out["episode_truncated"]),
+                _asarray(out["masks"]) if self._mask_len else None,
+                _asarray(out["acting"]),
+                _asarray(out["slot_generations"]),
+            ),
+        )
+
+    def _wrap_owned(self, out: dict, rows: int | None) -> Step:
         n, a = self.num_envs if rows is None else rows, self.agents
         # The raw outputs of the last whole-pool call, for adapters that read
         # outputs ``Step`` does not carry (the episode statistics); ``None``
@@ -498,19 +547,12 @@ class Env:
         # reading it (#545): `terminal_observations` reads this.
         self._last_terminal = out.get("terminal_observations") if rows is None else None
         self._state = self._wrap_state(out, n)
-        if self.outputs == "borrowed":
-            # Zero-copy, read-only arrays over the native views (the buffer
-            # protocol carries dtype and shape).
-            obs = {name: np.asarray(v) for (name, _, _), v in zip(self._leaves, out["observations"], strict=True)}
-        else:
-            obs = {
-                name: np.frombuffer(buf, dtype=dtype).reshape((n, a, *shape))
-                for (name, dtype, shape), buf in zip(self._leaves, out["observations"], strict=True)
-            }
+        obs = {
+            name: np.frombuffer(buf, dtype=dtype).reshape((n, a, *shape))
+            for (name, dtype, shape), buf in zip(self._leaves, out["observations"], strict=True)
+        }
 
         def field(key, dtype, shape):
-            if self.outputs == "borrowed":
-                return np.asarray(out[key])
             return np.frombuffer(out[key], dtype=dtype).reshape(shape)
 
         masks = None
