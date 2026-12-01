@@ -166,6 +166,7 @@ where
             return Err(SearchError::DeterminizedPool);
         }
         self.check_root_bytes(bytes.len())?;
+        self.compute_root_legal(record)?;
         let handle = self.replace_root(record)?;
         self.stacks.set_slot(self.root as usize, bytes);
         Ok(handle)

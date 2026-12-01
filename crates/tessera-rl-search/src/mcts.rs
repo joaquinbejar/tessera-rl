@@ -410,7 +410,7 @@ where
 
     /// Whether `slot` has priors (it was evaluated).
     fn evaluated(&self, slot: u32) -> bool {
-        (0..self.pool.actions).any(|a| self.pool.edge(slot, a).is_some_and(|e| e.legal))
+        self.pool.node(slot).is_some_and(|n| n.evaluated)
     }
 
     /// The search stream of call `calls`: the root instance's identity
@@ -674,18 +674,22 @@ where
         self.store_root()
     }
 
-    /// Writes `self.priors` and `self.legal` into `slot`'s edges.
+    /// Writes `self.priors` into `slot`'s block and marks it evaluated.
+    /// `self.legal` is the row the block was made from (ADR-0106 decision
+    /// 1): the joints of the block are exactly its legal ones.
     fn write_priors(&mut self, slot: u32) {
-        for a in 0..self.pool.actions {
-            let (p, l) = (
-                self.priors.get(idx(a)).copied().unwrap_or(0.0),
-                self.legal.get(idx(a)).copied().unwrap_or(false),
-            );
-            if let Some(e) = self.pool.edge_mut(slot, a) {
-                e.prior = p;
-                e.legal = l;
-            }
-        }
+        debug_assert!(
+            {
+                let (actions, _) = self.pool.block(slot);
+                let legal = (0u32..)
+                    .zip(&self.legal)
+                    .filter(|&(_, &l)| l)
+                    .map(|(a, _)| a);
+                actions.iter().copied().eq(legal)
+            },
+            "the block's joints are the evaluated legal row"
+        );
+        self.pool.write_block_priors(slot, &self.priors);
     }
 
     /// The root priors of this call: the tree's, with noise mixed in over
@@ -700,15 +704,18 @@ where
             g.begin(rng, |a| {
                 u32::try_from(a)
                     .ok()
-                    .and_then(|a| pool.edge(root, a))
-                    .map_or((0.0, false), |e| (e.prior, e.legal))
+                    .and_then(|a| {
+                        pool.edge(root, a)
+                            .map(|e| (e.prior, pool.is_legal(root, a)))
+                    })
+                    .unwrap_or((0.0, false))
             });
         }
         let Some(noise) = self.cfg.noise else {
             return;
         };
         let legal = (0..self.pool.actions)
-            .filter(|&a| self.pool.edge(root, a).is_some_and(|e| e.legal))
+            .filter(|&a| self.pool.is_legal(root, a))
             .count();
         let Some(sample) = self.noise.get_mut(..legal) else {
             return;
@@ -716,7 +723,7 @@ where
         dirichlet(noise.alpha, rng, sample);
         let mut k = 0;
         for a in 0..self.pool.actions {
-            if !self.pool.edge(root, a).is_some_and(|e| e.legal) {
+            if !self.pool.is_legal(root, a) {
                 continue;
             }
             let eta = self.noise.get(k).copied().unwrap_or(0.0);
@@ -730,11 +737,14 @@ where
     /// The selected action at `slot`, or `None` if no edge is legal.
     fn select(&self, slot: u32) -> Option<u32> {
         let root = slot == self.pool.root;
+        // An unevaluated node has no legal edge (ADR-0106 decision 2).
+        if !self.evaluated(slot) {
+            return None;
+        }
+        let (actions, edges) = self.pool.block(slot);
         let mut total = 0u64;
-        for a in 0..self.pool.actions {
-            if let Some(e) = self.pool.edge(slot, a) {
-                total += u64::from(e.visits) + u64::from(e.virtual_loss);
-            }
+        for e in edges {
+            total += u64::from(e.visits) + u64::from(e.virtual_loss);
         }
         #[expect(
             clippy::cast_precision_loss,
@@ -742,10 +752,7 @@ where
         )]
         let sqrt_n = (total as f64).sqrt();
         let mut best: Option<(f64, u32)> = None;
-        for a in 0..self.pool.actions {
-            let Some(e) = self.pool.edge(slot, a).filter(|e| e.legal) else {
-                continue;
-            };
+        for (&a, e) in actions.iter().zip(edges) {
             let n = count(e.visits) + count(e.virtual_loss);
             let q = if n == 0.0 {
                 self.cfg.fpu

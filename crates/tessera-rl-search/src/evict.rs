@@ -207,8 +207,8 @@ where
             if self.node(slot).is_some_and(|n| n.generation != u32::MAX) {
                 usable += 1;
             }
-            for a in 0..self.actions {
-                if let Some(&Edge { child, .. }) = self.edge(slot, a)
+            for i in self.block_range(slot) {
+                if let Some(&Edge { child, .. }) = self.edges.get(i)
                     && child != NONE
                 {
                     self.stack.push(child);
