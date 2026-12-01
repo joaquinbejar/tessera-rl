@@ -185,7 +185,9 @@ where
     ///   (its draws, logits, survivors and policies).
     ///
     /// Then come the group batch for the rows of every slot, and the
-    /// per-slot call state. A counting-allocator test checks that this is
+    /// per-slot call state, which includes the tree itself
+    /// (`size_of::<Mcts<E, M>>()`: the group holds its trees inline in a
+    /// `Vec`, so their struct bytes are heap too, #831). A counting-allocator test checks that this is
     /// an upper bound of the retained heap.
     ///
     /// # Errors
@@ -245,7 +247,8 @@ where
             .checked_mul(agents)?
             .checked_add(actions.checked_mul(size_of::<bool>() + size_of::<f64>())?)?
             .checked_add(size_of::<f64>() + size_of::<Record<E>>() + size_of::<(usize, usize)>())?;
-        let per_slot = size_of::<bool>()
+        let per_slot = size_of::<Mcts<E, M>>()
+            + size_of::<bool>()
             + size_of::<(usize, usize)>()
             + size_of::<Option<CallStart>>()
             + size_of::<Option<StepRng>>()
@@ -713,8 +716,28 @@ mod bound_tests {
     use tessera_rl_engine::{Masked, Transforms};
     use tessera_rl_games::{Connect4, Connect4Config};
 
-    use super::{CAPACITY_EXTRA, SearchGroup, row_bytes, space_bytes};
-    use crate::{PuctConfig, SearchOptions, SearchPool};
+    use super::{CAPACITY_EXTRA, FIXED_PER_TREE, SearchGroup, row_bytes, space_bytes};
+    use crate::{Mcts, PuctConfig, SearchOptions, SearchPool};
+
+    /// Each slot counts its tree struct, held inline in the group's `Vec`,
+    /// on top of its node storage and the fixed headroom (#831): growing
+    /// the inline tree state grows the bound with it.
+    #[test]
+    fn test_bound_bytes_counts_the_inline_tree_per_slot() {
+        let o = SearchOptions::new(NonZeroU32::new(64).unwrap(), NonZeroU32::MIN);
+        let p = PuctConfig {
+            batch_size: 1,
+            ..PuctConfig::default()
+        };
+        let bound = |n: usize| {
+            SearchGroup::<Connect4, Masked>::bound_bytes(&Connect4Config {}, &vec![(o, p); n])
+                .unwrap()
+        };
+        let node = SearchPool::<Connect4, Masked>::bytes_per_node(7) + CAPACITY_EXTRA;
+        let inline = u64::try_from(size_of::<Mcts<Connect4, Masked>>()).unwrap();
+        assert!(bound(2) - bound(1) >= 64 * node + FIXED_PER_TREE + inline);
+        assert_eq!(bound(3) - bound(2), bound(2) - bound(1));
+    }
 
     /// Each extra node and batch row of a stacked tree adds exactly its
     /// frame-stack bytes (ADR-0078 item 7.5).
