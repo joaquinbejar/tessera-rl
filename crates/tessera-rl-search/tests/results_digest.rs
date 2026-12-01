@@ -41,15 +41,15 @@ use tessera_rl_search::{
 struct Digest(u64);
 
 impl Digest {
-    fn bytes(&mut self, b: &[u8]) {
-        for &x in b {
-            self.0 ^= u64::from(x);
+    fn bytes(&mut self, data: &[u8]) {
+        for &byte in data {
+            self.0 ^= u64::from(byte);
             self.0 = self.0.wrapping_mul(0x0100_0000_01b3);
         }
     }
 
-    fn u64(&mut self, v: u64) {
-        self.bytes(&v.to_le_bytes());
+    fn u64(&mut self, value: u64) {
+        self.bytes(&value.to_le_bytes());
     }
 }
 
@@ -83,19 +83,19 @@ impl<E: Environment> Evaluator<E> for Canned {
             });
         }
         let width = priors.len() / leaves.len().max(1);
-        for (i, r) in leaves.iter().enumerate() {
-            let h = r.hash().get();
-            let row = priors.get_mut(i * width..(i + 1) * width).unwrap();
-            for (a, p) in row.iter_mut().enumerate() {
-                let byte = (h >> ((a % 8) * 8)) & 0xFF;
-                *p = 1.0 + f64::from(u32::try_from(byte).unwrap());
+        for (leaf, record) in leaves.iter().enumerate() {
+            let hash = record.hash().get();
+            let row = priors.get_mut(leaf * width..(leaf + 1) * width).unwrap();
+            for (action, prior) in row.iter_mut().enumerate() {
+                let byte = (hash >> ((action % 8) * 8)) & 0xFF;
+                *prior = 1.0 + f64::from(u32::try_from(byte).unwrap());
             }
             let total: f64 = row.iter().sum();
-            for p in row.iter_mut() {
-                *p /= total;
+            for prior in row.iter_mut() {
+                *prior /= total;
             }
-            let v = f64::from(u32::try_from((h >> 48) & 0xFFFF).unwrap()) / 32_767.5 - 1.0;
-            *values.get_mut(i).unwrap() = v;
+            let value = f64::from(u32::try_from((hash >> 48) & 0xFFFF).unwrap()) / 32_767.5 - 1.0;
+            *values.get_mut(leaf).unwrap() = value;
         }
         Ok(())
     }
@@ -154,7 +154,7 @@ fn puct(simulations: u32, batch_size: u32) -> PuctConfig {
 }
 
 /// Every observable output of `m` after a call.
-fn observe<E, M>(d: &mut Digest, m: &mut Mcts<E, M>, temperature_one: bool)
+fn observe<E, M>(dig: &mut Digest, tree: &mut Mcts<E, M>, temperature_one: bool)
 where
     E: Environment<
             Config: Sync,
@@ -163,35 +163,35 @@ where
         >,
     M: MaskProvider<E>,
 {
-    let actions = m.pool().actions();
+    let actions = tree.pool().actions();
     let mut visits = vec![0u32; usize::try_from(actions).unwrap()];
-    m.root_visits(&mut visits);
-    for v in &visits {
-        d.u64(u64::from(*v));
+    tree.root_visits(&mut visits);
+    for count in &visits {
+        dig.u64(u64::from(*count));
     }
-    let root = m.pool().root();
-    for a in 0..actions {
-        let s = m.pool().edge_stats(root, a).unwrap();
-        d.u64(u64::from(s.visits));
-        d.u64(s.value.to_bits());
-        d.u64(s.prior.to_bits());
-        d.u64(u64::from(s.expanded));
-        d.u64(u64::from(s.virtual_loss));
+    let root = tree.pool().root();
+    for action in 0..actions {
+        let stats = tree.pool().edge_stats(root, action).unwrap();
+        dig.u64(u64::from(stats.visits));
+        dig.u64(stats.value.to_bits());
+        dig.u64(stats.prior.to_bits());
+        dig.u64(u64::from(stats.expanded));
+        dig.u64(u64::from(stats.virtual_loss));
     }
-    if let Some(pi) = m.improved_policy() {
-        for p in pi {
-            d.u64(p.to_bits());
+    if let Some(pi) = tree.improved_policy() {
+        for prob in pi {
+            dig.u64(prob.to_bits());
         }
     }
-    if let Some(c) = m.considered() {
-        for x in c {
-            d.u64(u64::from(*x));
+    if let Some(considered) = tree.considered() {
+        for action in considered {
+            dig.u64(u64::from(*action));
         }
     }
-    d.u64(m.calls());
-    d.u64(m.select_action(0.0).map_or(u64::MAX, u64::from));
+    dig.u64(tree.calls());
+    dig.u64(tree.select_action(0.0).map_or(u64::MAX, u64::from));
     if temperature_one {
-        d.u64(m.select_action(1.0).map_or(u64::MAX, u64::from));
+        dig.u64(tree.select_action(1.0).map_or(u64::MAX, u64::from));
     }
 }
 
@@ -199,113 +199,111 @@ fn outcome<T, X>(d: &mut Digest, r: &Result<T, X>) {
     d.u64(u64::from(r.is_ok()));
 }
 
-#[test]
-#[ignore = "the #825 A1 digest, compared between two builds by the gate"]
-#[expect(
-    clippy::print_stderr,
-    reason = "the digest is the output, read in the gate log"
-)]
-fn test_results_digest_matrix() {
-    let mut all = Digest(0xcbf2_9ce4_8422_2325);
-    let line = |name: &str, d: &Digest, all: &mut Digest| {
-        eprintln!("DIGEST825 {name} {:016x}", d.0);
-        all.u64(d.0);
-    };
-
-    // PUCT, no eviction, three calls.
-    let mut d = Digest(1);
-    let mut m = connect4("33", 4_096, Eviction::Strict, puct(256, 8));
+/// PUCT without eviction, three calls.
+fn digest_puct() -> u64 {
+    let mut dig = Digest(1);
+    let mut tree = connect4("33", 4_096, Eviction::Strict, puct(256, 8));
     for _ in 0..3 {
-        let r = m.run(&mut Canned::new());
-        outcome(&mut d, &r);
-        observe(&mut d, &mut m, false);
+        let res = tree.run(&mut Canned::new());
+        outcome(&mut dig, &res);
+        observe(&mut dig, &mut tree, false);
     }
-    line("puct", &d, &mut all);
+    dig.0
+}
 
-    // PUCT under Eviction::Oldest in a small pool, four calls.
-    let mut d = Digest(2);
-    let mut m = connect4("", 64, Eviction::Oldest, puct(128, 8));
+/// PUCT under `Eviction::Oldest` in a small pool, four calls.
+fn digest_oldest() -> u64 {
+    let mut dig = Digest(2);
+    let mut tree = connect4("", 64, Eviction::Oldest, puct(128, 8));
     for _ in 0..4 {
-        let r = m.run(&mut Canned::new());
-        outcome(&mut d, &r);
-        observe(&mut d, &mut m, false);
+        let res = tree.run(&mut Canned::new());
+        outcome(&mut dig, &res);
+        observe(&mut dig, &mut tree, false);
     }
-    line("oldest", &d, &mut all);
+    dig.0
+}
 
-    // Dirichlet root noise, temperature 1 selection (the call's stream).
-    let mut d = Digest(3);
-    let mut cfg = puct(128, 4);
+fn noisy(simulations: u32, batch_size: u32) -> PuctConfig {
+    let mut cfg = puct(simulations, batch_size);
     cfg.noise = Some(RootNoise {
         alpha: 0.3,
         epsilon: 0.25,
     });
-    let mut m = connect4("", 4_096, Eviction::Strict, cfg);
+    cfg
+}
+
+/// Dirichlet root noise, with a temperature 1 selection (the call's
+/// stream).
+fn digest_noise() -> u64 {
+    let mut dig = Digest(3);
+    let mut tree = connect4("", 4_096, Eviction::Strict, noisy(128, 4));
     for _ in 0..2 {
-        let r = m.run(&mut Canned::new());
-        outcome(&mut d, &r);
-        observe(&mut d, &mut m, true);
+        let res = tree.run(&mut Canned::new());
+        outcome(&mut dig, &res);
+        observe(&mut dig, &mut tree, true);
     }
-    line("noise", &d, &mut all);
+    dig.0
+}
 
-    // Gumbel root, m = 4.
-    let mut d = Digest(4);
-    let mut g = GumbelConfig::default();
-    g.m = 4;
+/// A Gumbel root considering 4 actions.
+fn digest_gumbel() -> u64 {
+    let mut dig = Digest(4);
+    let mut gumbel = GumbelConfig::default();
+    gumbel.m = 4;
     let mut cfg = puct(64, 4);
-    cfg.root = RootSelection::Gumbel(g);
-    let mut m = connect4("33", 4_096, Eviction::Strict, cfg);
-    let r = m.run(&mut Canned::new());
-    outcome(&mut d, &r);
-    observe(&mut d, &mut m, false);
-    line("gumbel", &d, &mut all);
+    cfg.root = RootSelection::Gumbel(gumbel);
+    let mut tree = connect4("33", 4_096, Eviction::Strict, cfg);
+    let res = tree.run(&mut Canned::new());
+    outcome(&mut dig, &res);
+    observe(&mut dig, &mut tree, false);
+    dig.0
+}
 
-    // Rollback: a call failing at its 2nd batch, under Oldest, then a
-    // successful call.
-    let mut d = Digest(5);
-    let mut m = connect4("", 64, Eviction::Oldest, puct(128, 8));
+/// Rollbacks after evaluator failures at a call's 2nd and 1st batches,
+/// under `Eviction::Oldest`, between successful calls.
+fn digest_rollback() -> u64 {
+    let mut dig = Digest(5);
+    let mut tree = connect4("", 64, Eviction::Oldest, puct(128, 8));
     for fail_at in [None, Some(2), None, Some(1), None] {
-        let mut e = Canned::new();
-        e.fail_at = fail_at;
-        let r = m.run(&mut e);
-        outcome(&mut d, &r);
+        let mut eval = Canned::new();
+        eval.fail_at = fail_at;
+        let res = tree.run(&mut eval);
+        outcome(&mut dig, &res);
         // Not `tree_hash`: ADR-0104 decision 9 changes it by design.
-        observe(&mut d, &mut m, false);
+        observe(&mut dig, &mut tree, false);
     }
-    line("rollback", &d, &mut all);
+    dig.0
+}
 
-    // SearchGroup of three trees with noise under Oldest, two calls.
-    let mut d = Digest(6);
-    let mut cfg = puct(90, 4);
-    cfg.noise = Some(RootNoise {
-        alpha: 0.3,
-        epsilon: 0.25,
-    });
-    let slots = (0..3)
-        .map(|i| connect4(&"1234"[..i], 64, Eviction::Oldest, cfg))
+/// A `SearchGroup` of three trees with noise under `Eviction::Oldest`.
+fn digest_group() -> u64 {
+    let mut dig = Digest(6);
+    let slots = ["", "1", "12"]
+        .iter()
+        .map(|moves| connect4(moves, 64, Eviction::Oldest, noisy(90, 4)))
         .collect();
     let mut group = SearchGroup::new(&Connect4Config {}, slots, DEFAULT_GROUP_BUDGET).unwrap();
     for _ in 0..2 {
-        let r = group.run(&mut Canned::new());
-        outcome(&mut d, &r);
-        for i in 0..3 {
-            let m = group.slot_mut(i).unwrap();
-            observe(&mut d, m, false);
+        let res = group.run(&mut Canned::new());
+        outcome(&mut dig, &res);
+        for slot in 0..3 {
+            observe(&mut dig, group.slot_mut(slot).unwrap(), false);
         }
     }
-    line("group", &d, &mut all);
+    dig.0
+}
 
-    // MultiDiscrete (ADR-0086): Picker, PUCT then Gumbel.
-    let mut d = Digest(7);
-    let picker_root = {
-        let options = PoolOptions {
-            auto_reset: AutoReset::Disabled,
-            ..PoolOptions::new(NonZeroU32::MIN, Seed::new(5))
-        };
-        let mut p =
-            EnvPool::<Picker, Masked>::with_masks(PickerConfig::default(), options).unwrap();
-        p.reset_all(Reseed::Keep).unwrap();
-        p.snapshot(0).unwrap()
+/// `MultiDiscrete` (ADR-0086): Picker under PUCT and under a Gumbel root.
+fn digest_multidiscrete() -> u64 {
+    let mut dig = Digest(7);
+    let options_one = PoolOptions {
+        auto_reset: AutoReset::Disabled,
+        ..PoolOptions::new(NonZeroU32::MIN, Seed::new(5))
     };
+    let mut env =
+        EnvPool::<Picker, Masked>::with_masks(PickerConfig::default(), options_one).unwrap();
+    env.reset_all(Reseed::Keep).unwrap();
+    let root = env.snapshot(0).unwrap();
     for root_sel in [
         RootSelection::Puct,
         RootSelection::Gumbel(GumbelConfig::default()),
@@ -315,29 +313,29 @@ fn test_results_digest_matrix() {
         let pool = SearchPool::new(
             PickerConfig::default(),
             options(4_096, 8, Eviction::Strict),
-            &picker_root,
+            &root,
             EnvPool::with_masks,
         )
         .unwrap();
-        let mut m = Mcts::new(pool, cfg).unwrap();
-        assert_eq!(m.pool().actions(), picker::NVEC.iter().product::<u32>());
-        let r = m.run(&mut Canned::new());
-        outcome(&mut d, &r);
-        observe(&mut d, &mut m, false);
+        let mut tree = Mcts::new(pool, cfg).unwrap();
+        assert_eq!(tree.pool().actions(), picker::NVEC.iter().product::<u32>());
+        let res = tree.run(&mut Canned::new());
+        outcome(&mut dig, &res);
+        observe(&mut dig, &mut tree, false);
     }
-    line("multidiscrete", &d, &mut all);
+    dig.0
+}
 
-    // Determinized Leduc (ADR-0046), two samples.
-    let mut d = Digest(8);
-    let leduc_root = {
-        let options = PoolOptions {
-            auto_reset: AutoReset::Disabled,
-            ..PoolOptions::new(NonZeroU32::MIN, Seed::new(11))
-        };
-        let mut p = EnvPool::<Leduc, Masked>::with_masks(LeducConfig {}, options).unwrap();
-        p.reset_all(Reseed::Keep).unwrap();
-        p.snapshot(0).unwrap()
+/// Determinized Leduc (ADR-0046), two samples.
+fn digest_leduc() -> u64 {
+    let mut dig = Digest(8);
+    let options_one = PoolOptions {
+        auto_reset: AutoReset::Disabled,
+        ..PoolOptions::new(NonZeroU32::MIN, Seed::new(11))
     };
+    let mut env = EnvPool::<Leduc, Masked>::with_masks(LeducConfig {}, options_one).unwrap();
+    env.reset_all(Reseed::Keep).unwrap();
+    let root = env.snapshot(0).unwrap();
     for sample_index in 0..2 {
         let how = Determinization {
             agent: AgentSlot::new(0, 2).unwrap(),
@@ -347,17 +345,41 @@ fn test_results_digest_matrix() {
         let pool = SearchPool::new_determinized(
             LeducConfig {},
             options(256, 8, Eviction::Strict),
-            &leduc_root,
+            &root,
             how,
             EnvPool::with_masks,
         )
         .unwrap();
-        let mut m = Mcts::new(pool, puct(64, 8)).unwrap();
-        let r = m.run(&mut Canned::new());
-        outcome(&mut d, &r);
-        observe(&mut d, &mut m, false);
+        let mut tree = Mcts::new(pool, puct(64, 8)).unwrap();
+        let res = tree.run(&mut Canned::new());
+        outcome(&mut dig, &res);
+        observe(&mut dig, &mut tree, false);
     }
-    line("leduc", &d, &mut all);
+    dig.0
+}
 
+#[test]
+#[ignore = "the #825 A1 digest, compared between two builds by the gate"]
+#[expect(
+    clippy::print_stderr,
+    reason = "the digest is the output, read in the gate log"
+)]
+fn test_results_digest_matrix() {
+    let scenarios: [(&str, fn() -> u64); 8] = [
+        ("puct", digest_puct),
+        ("oldest", digest_oldest),
+        ("noise", digest_noise),
+        ("gumbel", digest_gumbel),
+        ("rollback", digest_rollback),
+        ("group", digest_group),
+        ("multidiscrete", digest_multidiscrete),
+        ("leduc", digest_leduc),
+    ];
+    let mut all = Digest(0xcbf2_9ce4_8422_2325);
+    for (name, run) in scenarios {
+        let value = run();
+        eprintln!("DIGEST825 {name} {value:016x}");
+        all.u64(value);
+    }
     eprintln!("DIGEST825 all {:016x}", all.0);
 }
