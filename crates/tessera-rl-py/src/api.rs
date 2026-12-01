@@ -1105,8 +1105,7 @@ enum Views {
 fn actions_of(g: Gil, inner: &Inner, actions: Ref<'_>, views: Views) -> CResult<Wire> {
     let continuous = inner.with(g, |ops| Ok(ops.layout().action_bounds.is_some()))?;
     if views == Views::Allowed && !continuous && capi::is_memoryview(actions) {
-        let copy = capi::memoryview_copy(g, actions, "actions")?;
-        return int32_view(&copy)
+        return capi::memoryview_int32(g, actions, "actions")?
             .map(Wire::Discrete)
             .map_err(|m| error(g, Kind::Action, m.to_owned()));
     }
@@ -1124,27 +1123,6 @@ fn actions_of(g: Gil, inner: &Inner, actions: Ref<'_>, views: Views) -> CResult<
         Wire::Continuous(words.map(|c| f32::from_le_bytes(*c)).collect())
     } else {
         Wire::Discrete(words.map(|c| i32::from_le_bytes(*c)).collect())
-    })
-}
-
-/// The int32 values of a buffer copy: C-contiguous, 4-byte items, and a
-/// native or little-endian 4-byte signed format (`i`, or `l` at 4 bytes);
-/// the message of the `ActionError` otherwise.
-fn int32_view(v: &capi::BufferCopy) -> Result<Vec<i32>, &'static str> {
-    const FORMATS: [&[u8]; 6] = [b"i", b"=i", b"<i", b"l", b"=l", b"<l"];
-    if !v.c_contiguous {
-        return Err("an actions memoryview must be C-contiguous");
-    }
-    if v.itemsize != 4 || !FORMATS.contains(&v.format.as_slice()) {
-        return Err("an actions memoryview must hold int32 values");
-    }
-    // Two monomorphic loops, not a chosen function pointer, so each one can
-    // be inlined and vectorized (#152 E2).
-    let words = v.bytes.as_chunks::<4>().0.iter();
-    Ok(if v.format.first() == Some(&b'<') {
-        words.map(|c| i32::from_le_bytes(*c)).collect()
-    } else {
-        words.map(|c| i32::from_ne_bytes(*c)).collect()
     })
 }
 
@@ -1384,9 +1362,10 @@ pub(crate) fn recv<'py>(g: Gil<'py>, inner: &Inner, args: Ref<'_>) -> CResult<Mi
 /// one per agent row. Returns the outputs of this step, captured in the same
 /// admitted section, so no other call can interleave between the mutation
 /// and the copy.
-pub(crate) fn step<'py>(g: Gil<'py>, inner: &Inner, args: Ref<'_>) -> CResult<Mine<'py>> {
-    let a: [Ref<'_>; 1] = exactly(g, args, "step")?;
-    let [actions] = a;
+///
+/// Registered as `METH_O` (#814): CPython passes `actions` itself, with no
+/// argument tuple built per step.
+pub(crate) fn step<'py>(g: Gil<'py>, inner: &Inner, actions: Ref<'_>) -> CResult<Mine<'py>> {
     let actions = actions_of(g, inner, actions, Views::Allowed)?;
     inner.with(g, |ops| {
         g.detach(|| ops.step(actions.input()))
@@ -1984,67 +1963,4 @@ pub(crate) fn scene<'py>(g: Gil<'py>, inner: &Inner, args: Ref<'_>) -> CResult<M
         }
         capi::tuple(g, vec![capi::bytes(g, &out)?, capi::boolean(g, overflowed)])
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{capi::BufferCopy, int32_view};
-
-    fn view(bytes: &[u8], itemsize: usize, format: &[u8], c_contiguous: bool) -> BufferCopy {
-        BufferCopy {
-            bytes: bytes.to_vec(),
-            itemsize,
-            format: format.to_vec(),
-            c_contiguous,
-        }
-    }
-
-    #[test]
-    fn test_int32_view_native_and_little_endian_formats_decode() {
-        let raw: Vec<u8> = [7_i32, -2, i32::MAX, i32::MIN]
-            .iter()
-            .flat_map(|v| v.to_le_bytes())
-            .collect();
-        for format in [&b"i"[..], b"=i", b"<i", b"l", b"=l", b"<l"] {
-            assert_eq!(
-                int32_view(&view(&raw, 4, format, true)),
-                Ok(vec![7, -2, i32::MAX, i32::MIN]),
-                "{format:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn test_int32_view_empty_buffer_decodes_to_nothing() {
-        assert_eq!(int32_view(&view(&[], 4, b"i", true)), Ok(vec![]));
-    }
-
-    #[test]
-    fn test_int32_view_wrong_item_or_format_is_refused() {
-        let raw = [0_u8; 8];
-        for (itemsize, format) in [
-            (8, &b"q"[..]),
-            (8, b"l"),
-            (4, b"I"),
-            (4, b"f"),
-            (4, b">i"),
-            (4, b"!i"),
-            (1, b"B"),
-            (2, b"h"),
-        ] {
-            assert_eq!(
-                int32_view(&view(&raw, itemsize, format, true)),
-                Err("an actions memoryview must hold int32 values"),
-                "{itemsize} {format:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn test_int32_view_not_c_contiguous_is_refused_first() {
-        assert_eq!(
-            int32_view(&view(&[], 8, b"q", false)),
-            Err("an actions memoryview must be C-contiguous")
-        );
-    }
 }

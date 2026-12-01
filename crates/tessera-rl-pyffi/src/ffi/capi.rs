@@ -1280,6 +1280,97 @@ pub fn memoryview_copy(g: Gil<'_>, b: Ref<'_>, what: &str) -> CResult<BufferCopy
     })
 }
 
+/// The int32 values of the exact `memoryview` `b`, copied by CPython
+/// (`PyBuffer_ToContiguous`) straight into a `Vec<i32>` Rust owns, with no
+/// intermediate byte copy (#814); the export is released before this
+/// returns.
+///
+/// The view must be C-contiguous with 4-byte items in a native or
+/// little-endian signed 4-byte format (`i`, `=i`, `<i`, `l`, `=l`, `<l`);
+/// otherwise `Ok(Err(message))`, with nothing copied. `TypeError` when `b`
+/// is not an exact `memoryview`; the `memoryview`'s own exception when the
+/// request fails. As in [`memoryview_copy`], Rust never forms a reference
+/// over the exported memory: CPython copies it, the copy may mix old and
+/// new values, and every `i32` bit pattern is a valid value the caller
+/// validates.
+pub fn memoryview_int32(
+    g: Gil<'_>,
+    b: Ref<'_>,
+    what: &str,
+) -> CResult<Result<Vec<i32>, &'static str>> {
+    /// Releases the buffer on every exit.
+    struct Release(*mut ffi::Py_buffer);
+    impl Drop for Release {
+        fn drop(&mut self) {
+            // SAFETY: a buffer filled by a successful PyObject_GetBuffer,
+            // released once.
+            unsafe { thunks::c_buffer_release(self.0) };
+        }
+    }
+    const FORMATS: [&[u8]; 6] = [b"i", b"=i", b"<i", b"l", b"=l", b"<l"];
+    if !b.is_exact(&raw mut ffi::PyMemoryView_Type) {
+        return Err(wrong(g, what, "bytes or a memoryview"));
+    }
+    let mut view = core::mem::MaybeUninit::<ffi::Py_buffer>::uninit();
+    // SAFETY: as in `memoryview_copy`.
+    let rc = unsafe { thunks::c_get_buffer(b.as_ptr(), view.as_mut_ptr(), ffi::PyBUF_RECORDS_RO) };
+    if rc != 0 {
+        return Err(RAISED);
+    }
+    let release = Release(view.as_mut_ptr());
+    let v = view.as_ptr();
+    // SAFETY: `c"C"` is a live NUL-terminated string; its first byte is
+    // read as the platform's `c_char`.
+    let order = unsafe { *c"C".as_ptr() };
+    // SAFETY: a filled buffer; IsContiguous reads only the struct's own
+    // fields (shape, strides, itemsize), not the exported memory.
+    if unsafe { ffi::PyBuffer_IsContiguous(v, order) } != 1 {
+        return Ok(Err("an actions memoryview must be C-contiguous"));
+    }
+    // SAFETY: a filled buffer; reading its own fields (plain integers and
+    // the format pointer), not the exported memory.
+    let fields = unsafe { &*v };
+    let (len, itemsize, format_ptr) = (fields.len, fields.itemsize, fields.format);
+    let format: &[u8] = if format_ptr.is_null() {
+        b"B"
+    } else {
+        // SAFETY: the export's NUL-terminated format string, fixed for the
+        // export's lifetime (no exporter rewrites it); read before the
+        // release below, not kept past it.
+        unsafe { CStr::from_ptr(format_ptr) }.to_bytes()
+    };
+    if itemsize != 4 || !FORMATS.contains(&format) {
+        return Ok(Err("an actions memoryview must hold int32 values"));
+    }
+    let little = format.first() == Some(&b'<');
+    let n = usize::try_from(len).unwrap_or(0) / 4;
+    let mut words: Vec<i32> = Vec::new();
+    if n > 0 {
+        words.reserve_exact(n);
+        // SAFETY: `n` i32s (`len` bytes, as `itemsize` is 4) of owned spare
+        // capacity, which no one else can reach; CPython copies the export
+        // into them (a callout: on failure it sets an exception). No Rust
+        // reference to the exported memory is formed.
+        let rc =
+            unsafe { thunks::c_buffer_to_contiguous(words.as_mut_ptr().cast(), v, len, order) };
+        if rc != 0 {
+            return Err(RAISED);
+        }
+        // SAFETY: the successful copy initialized all `n` values; every bit
+        // pattern is a valid `i32`.
+        unsafe { words.set_len(n) };
+    }
+    drop(release);
+    // A `<` format on a big-endian target: swap in place; a no-op loop the
+    // compiler removes on little-endian targets.
+    if little && cfg!(target_endian = "big") {
+        for w in &mut words {
+            *w = i32::from_le(*w);
+        }
+    }
+    Ok(Ok(words))
+}
+
 #[cfg(test)]
 mod tests {
     //! The tokens are not `Send` or `Sync` (no escape to another thread or
