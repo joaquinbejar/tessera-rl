@@ -97,6 +97,9 @@ pub(crate) struct Node {
     /// The node's priors were written (ADR-0104 decision 3 as amended by
     /// ADR-0106): only then do its block's edges count as legal.
     pub(crate) evaluated: bool,
+    /// The index of the edge leading here in the parent's block, so path
+    /// walks index the arena directly (#825); 0 for a root.
+    pub(crate) parent_k: u32,
 }
 
 impl Node {
@@ -110,6 +113,7 @@ impl Node {
         terminal: false,
         len: 0,
         evaluated: false,
+        parent_k: 0,
     };
 }
 
@@ -538,7 +542,7 @@ where
 
     /// The arena entry of edge `(slot, action)`, if the action is in the
     /// node's block.
-    fn edge_pos(&self, slot: u32, action: u32) -> Option<usize> {
+    pub(crate) fn edge_pos(&self, slot: u32, action: u32) -> Option<usize> {
         let r = self.block_range(slot);
         let actions = self.edge_actions.get(r.clone())?;
         actions
@@ -557,6 +561,24 @@ where
         self.edges.get_mut(i)
     }
 
+    /// The edge at arena position `i`, journalled before the write.
+    pub(crate) fn edge_at_mut(&mut self, i: usize) -> Option<&mut Edge> {
+        self.touch_edge(i);
+        self.edges.get_mut(i)
+    }
+
+    /// The arena position of edge `(slot, action)` on a path walk: from
+    /// `from`'s `parent_k` when `from` is `slot`'s child through it (no
+    /// search), else by searching `slot`'s block.
+    pub(crate) fn path_pos(&self, slot: u32, action: u32, from: u32) -> Option<usize> {
+        match self.node(from) {
+            Some(n) if n.live && n.parent == slot && n.action == action => {
+                Some(self.block_base(slot).saturating_add(idx(n.parent_k)))
+            }
+            _ => self.edge_pos(slot, action),
+        }
+    }
+
     /// Whether edge `(slot, action)` is legal: the node was evaluated and
     /// the action is in its block (the former `Edge::legal`).
     pub(crate) fn is_legal(&self, slot: u32, action: u32) -> bool {
@@ -565,8 +587,10 @@ where
 
     /// Writes `slot`'s block from a legal row of `J` flags (ADR-0106): the
     /// root's (`root_legal`) or a staged child's (`child_masks` row
-    /// `row`). Every entry is journalled; the node is left unevaluated.
-    pub(crate) fn set_block(&mut self, slot: u32, child_row: Option<usize>) {
+    /// `row`). The entries are journalled when `journal` is set: a slot
+    /// that was free when the call began needs none (`free_pop_fresh`).
+    /// The node is left unevaluated.
+    pub(crate) fn set_block(&mut self, slot: u32, child_row: Option<usize>, journal: bool) {
         let base = self.block_base(slot);
         let width = idx(self.actions);
         let mut len = 0usize;
@@ -582,11 +606,13 @@ where
                 continue;
             }
             let i = base.saturating_add(len);
-            self.touch_edge(i);
+            if journal {
+                self.touch_edge(i);
+                self.touch_action(i);
+            }
             if let Some(e) = self.edges.get_mut(i) {
                 *e = Edge::EMPTY;
             }
-            self.touch_action(i);
             if let Some(x) = self.edge_actions.get_mut(i) {
                 *x = a;
             }
@@ -1040,7 +1066,7 @@ where
         self.compute_root_legal(record)?;
         let root = self.root;
         if self.node(root).is_some_and(|n| !n.terminal) {
-            self.set_block(root, None);
+            self.set_block(root, None, true);
         }
         Ok(())
     }
@@ -1095,7 +1121,7 @@ where
         // The block from `root_legal`, which the caller computed for this
         // record before any change (ADR-0106 decision 1).
         if !terminal {
-            self.set_block(slot, None);
+            self.set_block(slot, None, true);
         }
         self.root = slot;
         Ok(self.handle_of(slot))
@@ -1450,7 +1476,7 @@ where
             let Some(p) = self.planned.get(row).copied() else {
                 continue;
             };
-            let Some(slot) = self.free_pop() else {
+            let Some((slot, fresh)) = self.free_pop_fresh() else {
                 continue;
             };
             self.touch_node(slot);
@@ -1467,6 +1493,11 @@ where
                 dst.copy_from_slice(src);
             }
             let terminal = self.child_terminal.get(row).copied().unwrap_or(false);
+            let parent_k = self
+                .edge_pos(p.parent, p.action)
+                .and_then(|i| i.checked_sub(self.block_base(p.parent)))
+                .and_then(|k| u32::try_from(k).ok())
+                .unwrap_or(0);
             if let Some(node) = self.nodes.get_mut(idx(slot)) {
                 *node = Node {
                     parent: p.parent,
@@ -1478,12 +1509,13 @@ where
                     terminal,
                     len: 0,
                     evaluated: false,
+                    parent_k,
                 };
             }
             // The child's block from its staged legal row, the row its
             // evaluation reads (ADR-0106 decision 1).
             if !terminal {
-                self.set_block(slot, Some(row));
+                self.set_block(slot, Some(row), !fresh);
             }
             if let Some(e) = self.edge_mut(p.parent, p.action) {
                 e.child = slot;

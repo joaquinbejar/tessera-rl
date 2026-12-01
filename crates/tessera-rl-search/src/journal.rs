@@ -217,13 +217,22 @@ where
     /// Takes the next free slot, journaling it when it came from the list
     /// the call started with.
     pub(crate) fn free_pop(&mut self) -> Option<u32> {
+        self.free_pop_fresh().map(|(slot, _)| slot)
+    }
+
+    /// [`Self::free_pop`], also telling whether the slot was free when
+    /// the journaled call began (it came from the starting list). A
+    /// rollback returns such a slot to the free list with an empty block,
+    /// so writes to its edge block need no journal entry (#825).
+    pub(crate) fn free_pop_fresh(&mut self) -> Option<(u32, bool)> {
         let slot = self.free.pop()?;
         let j = &mut self.journal;
-        if j.on() && self.free.len() < usize::try_from(j.free_low).unwrap_or(0) {
+        let fresh = j.on() && self.free.len() < usize::try_from(j.free_low).unwrap_or(0);
+        if fresh {
             j.free_low = u32::try_from(self.free.len()).unwrap_or(OFF - 1);
             j.free_popped.push(slot);
         }
-        Some(slot)
+        Some((slot, fresh))
     }
 
     /// Saves the joint index at arena position `i` before its first write
