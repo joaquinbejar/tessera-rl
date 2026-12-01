@@ -145,13 +145,10 @@ fn bench(c: &mut Criterion) {
         });
     }
     // ADR-0104 PR 1 (#825): B1, a longer call with larger batches.
-    let mut m = Mcts::new(pool(4_096, 16), {
-        let mut c = PuctConfig::default();
-        c.simulations = 800;
-        c.batch_size = 16;
-        c
-    })
-    .unwrap();
+    let mut long_cfg = PuctConfig::default();
+    long_cfg.simulations = 800;
+    long_cfg.batch_size = 16;
+    let mut m = Mcts::new(pool(4_096, 16), long_cfg).unwrap();
     group.bench_function("puct_800_b16", |b| {
         b.iter(|| {
             m.pool_mut().set_root(&start).unwrap();
@@ -161,12 +158,12 @@ fn bench(c: &mut Criterion) {
     });
     // B4: a Gumbel root considering 4 and all 7 actions.
     for considered in [4u32, 7] {
-        let mut g = GumbelConfig::default();
-        g.m = considered;
-        let mut c = PuctConfig::default();
-        c.simulations = 256;
-        c.root = RootSelection::Gumbel(g);
-        let mut m = Mcts::new(pool(1_024, 8), c).unwrap();
+        let mut gumbel = GumbelConfig::default();
+        gumbel.m = considered;
+        let mut gumbel_cfg = PuctConfig::default();
+        gumbel_cfg.simulations = 256;
+        gumbel_cfg.root = RootSelection::Gumbel(gumbel);
+        let mut m = Mcts::new(pool(1_024, 8), gumbel_cfg).unwrap();
         group.bench_function(format!("gumbel_256_m{considered}"), |b| {
             b.iter(|| {
                 m.pool_mut().set_root(&start).unwrap();
@@ -175,16 +172,19 @@ fn bench(c: &mut Criterion) {
             });
         });
     }
-    // B5: a call whose evaluator fails at batch k (k cycling 1 to 4), with
+    // B5: a call whose evaluator fails at batch `fail_at` (cycling 1 to 4), with
     // its rollback, on a tree kept across calls.
     let mut m = Mcts::new(pool(1_024, 8), cfg).unwrap();
     m.pool_mut().set_root(&start).unwrap();
     m.run(&mut Uniform).unwrap();
-    let mut k = 0u32;
+    let mut fail_at = 0u32;
     group.bench_function("puct_256_rollback", |b| {
         b.iter(|| {
-            k = k % 4 + 1;
-            let failed = m.run(&mut FailAt { batches: 0, at: k });
+            fail_at = fail_at % 4 + 1;
+            let failed = m.run(&mut FailAt {
+                batches: 0,
+                at: fail_at,
+            });
             black_box(failed.is_err());
         });
     });
