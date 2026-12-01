@@ -112,13 +112,17 @@ def problems(arch: str, text: str) -> list[str]:
     return found
 
 
-def assembly(pattern: str) -> list[pathlib.Path]:
-    """Every ``.s`` file named ``pattern`` under the release output.
+def assembly(stem: str) -> list[pathlib.Path]:
+    """Every ``<stem>-<hash>.s`` or ``<stem>.s`` file under the release output.
 
-    Cargo up to 1.99 writes it to ``release/deps`` (``release/examples`` for an
-    example); cargo 1.100 writes it to ``release/build/<crate>/<hash>/out`` (#812).
+    Cargo up to 1.99 writes ``<stem>-<hash>.s`` to ``release/deps``
+    (``release/examples`` for an example); cargo 1.100 writes it to
+    ``release/build/<crate>/<hash>/out``, without the hash suffix for an
+    example (#812).
     """
-    return sorted((OUT / "release").rglob(pattern))
+    return sorted(
+        f for f in (OUT / "release").rglob(f"{stem}*.s") if f.name == f"{stem}.s" or f.name.startswith(f"{stem}-")
+    )
 
 
 def main() -> int:
@@ -132,7 +136,7 @@ def main() -> int:
         cwd=ROOT,
         check=True,
     )
-    files = assembly("tessera_rl_classic-*.s")
+    files = assembly("tessera_rl_classic")
     if len(files) != 1:
         sys.stderr.write(f"expected one assembly file, found {files}\n")
         return 1
@@ -142,7 +146,7 @@ def main() -> int:
         cwd=ROOT,
         check=True,
     )
-    probes = assembly("int_lanes_probe-*.s")
+    probes = assembly("int_lanes_probe")
     if len(probes) != 1:
         sys.stderr.write(f"expected one probe assembly file, found {probes}\n")
         return 1
