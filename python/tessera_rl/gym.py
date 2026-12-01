@@ -13,6 +13,11 @@
   instances with ``reset(options={"reset_mask": mask})``.
 - Rewards are ``float32`` (the engine's precision); terminations and
   truncations are ``bool``.
+- The action space is the environment's: ``Discrete``, ``MultiDiscrete``,
+  ``MultiBinary``, a float32 ``Box``, or a ``Dict`` or ``Tuple`` of them.
+  Discrete values must be exact integers in range (``ActionError``
+  otherwise); continuous values are cast to float32 (nearest) and clipped
+  to the box in float32, and NaN raises ``ActionError``.
 - ``reset(seed=...)`` follows ``SyncVectorEnv``: ``s`` gives instance ``i``
   the seed ``s + i``; a list gives one seed (or ``None``, keep) per
   instance; ``reset_mask`` then selects which instances reset, validated
@@ -66,7 +71,8 @@ import numpy as np
 from tessera_rl import _envs, _host, _native, _render
 from tessera_rl._bounds import leaf_bound
 from tessera_rl.masks import head_views
-from tessera_rl._env import _discrete_actions, _multi_actions, _real_array, _to_float32, native_kwargs, refuse_device
+from tessera_rl._action_tree import ActionTree, host_tree, wire
+from tessera_rl._env import _discrete_actions, _multi_actions, native_kwargs, refuse_device
 
 #: Single-agent environments the adapter exposes.
 _MAKERS = {
@@ -253,13 +259,18 @@ class TesseraVectorEnv(VectorEnv):
         self._nvec = tuple(layout["action_nvec"])
         self._mask_heads = tuple((o, tuple(p), z) for o, p, z in layout["mask_heads"])
         self._groups = layout["entity_group_heads"]
-        if len(self._nvec) > 1:
+        node = layout.get("action_tree") or host_tree(self._nvec, self._bounds)
+        #: Any space but ``Discrete`` and ``MultiDiscrete``: continuous heads
+        #: (clipped in float32, NaN refused), ``MultiBinary``, ``Dict`` or
+        #: ``Tuple``. ``None`` for the two discrete spaces, which keep their
+        #: own path.
+        self._tree: ActionTree | None = None if node[0] in ("discrete", "multi_discrete") else ActionTree(node)
+        if self._tree is not None:
+            self.single_action_space = self._tree.space()
+        elif len(self._nvec) > 1:
             self.single_action_space = spaces.MultiDiscrete(np.asarray(self._nvec, dtype=np.int64))
-        elif self._bounds is None:
-            self.single_action_space = spaces.Discrete(layout["action_choices"])
         else:
-            low, high = (np.float32(b) for b in self._bounds)
-            self.single_action_space = spaces.Box(low=low, high=high, shape=(1,), dtype=np.float32)
+            self.single_action_space = spaces.Discrete(layout["action_choices"])
         self.observation_space = batch_space(self.single_observation_space, self.num_envs)
         self.action_space = batch_space(self.single_action_space, self.num_envs)
         self._names = [name or "obs" for name, *_ in layout["leaves"]]
@@ -355,14 +366,6 @@ class TesseraVectorEnv(VectorEnv):
             heads = tuple(h.reshape(self.num_envs, -1) for h in heads)
         return {"action_mask": heads[0], "action_masks": heads}
 
-    def _clipped(self, actions) -> np.ndarray:
-        """Cast to float32, then clip in float32 (design 4.3): NaN is
-        refused, infinities clip."""
-        acts = _to_float32(_real_array(actions))
-        if np.isnan(acts).any():
-            raise _native.ActionError("actions must not be NaN")
-        return np.clip(acts, self.single_action_space.low, self.single_action_space.high).astype("<f4")
-
     # -- Gymnasium API -------------------------------------------------------
 
     def set_reset_source(self, archive=None, weights=None) -> None:
@@ -410,7 +413,11 @@ class TesseraVectorEnv(VectorEnv):
         )
 
     def step(self, actions):
-        if len(self._nvec) > 1:
+        if self._tree is not None:
+            # Structured or continuous actions, one leaf array per part with
+            # ``num_envs`` rows, checked and clipped as the module doc says.
+            out = self._step_rows(*self._tree.rows(actions, self.num_envs))
+        elif len(self._nvec) > 1:
             # Multi-head actions, shape ``(num_envs, heads)``, checked as the
             # native ``Env.step`` checks them, into slot 0.
             heads = len(self._nvec)
@@ -423,7 +430,7 @@ class TesseraVectorEnv(VectorEnv):
             self._actions[:, 0] = _multi_actions(arr.reshape(self.num_envs, 1, heads), 1, self._nvec)[:, 0]
             out = self._native.step(self._actions.tobytes())
         else:
-            acts = _discrete_actions(actions) if self._bounds is None else self._clipped(actions)
+            acts = _discrete_actions(actions)
             if acts.size != self.num_envs:
                 raise _native.ActionError(f"expected {self.num_envs} actions, got {acts.size}")
             if self._agents == 1:
@@ -431,6 +438,20 @@ class TesseraVectorEnv(VectorEnv):
             else:
                 self._actions[:, 0] = acts.reshape(self.num_envs)
                 out = self._native.step(self._actions.tobytes())
+        return self._step_outputs(out)
+
+    def _step_rows(self, discrete: np.ndarray, continuous: np.ndarray) -> dict:
+        """One native step with slot 0's ``(num_envs, heads)`` rows; the
+        other slots are never alive or acting, and the pool ignores them."""
+        if self._agents != 1:
+            n, a = self.num_envs, self._agents
+            d = np.zeros((n, a, discrete.shape[1]), dtype="<i4")
+            c = np.zeros((n, a, continuous.shape[1]), dtype="<f4")
+            d[:, 0], c[:, 0] = discrete, continuous
+            discrete, continuous = d, c
+        return self._native.step(wire(discrete, continuous))
+
+    def _step_outputs(self, out):
         terminated = self._flags(out, "episode_terminated")
         truncated = self._flags(out, "episode_truncated")
         if self.outputs == "borrowed":
@@ -503,9 +524,13 @@ class TesseraEnv(gymnasium.Env):
         return _first(obs), _first_info(info)
 
     def step(self, action):
-        if self._vec._bounds is not None and np.ndim(action) not in (0, 1):
-            raise _native.ActionError(f"an action is a scalar or shape (1,), not {np.shape(action)}")
-        obs, rewards, terminated, truncated, info = self._vec.step(np.asarray([action]))
+        vec = self._vec
+        if vec._tree is not None:
+            # One action, without the vector's leading dimension.
+            out = vec._step_outputs(vec._step_rows(*vec._tree.rows(action, None)))
+        else:
+            out = vec.step(np.asarray([action]))
+        obs, rewards, terminated, truncated, info = out
         return _first(obs), float(rewards[0]), bool(terminated[0]), bool(truncated[0]), _first_info(info)
 
     def render(self) -> np.ndarray | None:

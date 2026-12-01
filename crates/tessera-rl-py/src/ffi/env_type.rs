@@ -160,7 +160,7 @@ static METHODS: MethodTable<EnvBody> = MethodTable::new(&[
         c"_xla_open($self, /)\n--\n\nRegisters this Env as an XLA FFI handle sharing its guard: (slot, generation) (tessera_rl.jax.ffi_handle).",
     ),
     MethodRow::varargs::<ResetM>(c"reset", c"reset($self, seed=None, ids=None, delivered=None, /)\n--\n\nreset(seed=None, ids=None)"),
-    MethodRow::arg::<StepM>(c"step", c"step($self, actions, /)\n--\n\nstep(actions: bytes of int32)"),
+    MethodRow::arg::<StepM>(c"step", c"step($self, actions, /)\n--\n\nstep(actions: bytes of int32, bytes of float32, or a tuple of both)"),
     MethodRow::varargs::<SnapshotM>(c"snapshot", c"snapshot($self, id, /)\n--\n\nsnapshot(id) -> bytes"),
     MethodRow::varargs::<IllegalActionsM>(
         c"illegal_actions",
@@ -247,7 +247,7 @@ static METHODS: MethodTable<EnvBody> = MethodTable::new(&[
         c"_replay_finish",
         c"_replay_finish($self, /)\n--\n\n_replay_finish() -> tuple: ends the stepped replay; see tessera_rl.replay.steps",
     ),
-    MethodRow::varargs::<SendM>(c"send", c"send($self, half, actions, delivered, /)\n--\n\nsend(half, actions: bytes of int32, delivered)"),
+    MethodRow::varargs::<SendM>(c"send", c"send($self, half, actions, delivered, /)\n--\n\nsend(half, actions: bytes of int32, bytes of float32, or a tuple of both, delivered)"),
     MethodRow::varargs::<RecvM>(
         c"recv",
         c"recv($self, delivered, /)\n--\n\nrecv(delivered) -> the oldest sent half's outputs",
@@ -308,6 +308,12 @@ maker!(
 );
 #[cfg(feature = "test-hooks")]
 maker!(MakeMultiProbe, api::make_multi_probe, "_make_multi_probe");
+#[cfg(feature = "test-hooks")]
+maker!(
+    MakeActionEchoProbe,
+    api::make_action_echo_probe,
+    "_make_action_echo_probe"
+);
 maker!(MakeCartpole, api::make_cartpole, "make_cartpole");
 maker!(MakePendulum, api::make_pendulum, "make_pendulum");
 maker!(MakeAcrobot, api::make_acrobot, "make_acrobot");
@@ -398,7 +404,7 @@ pub(super) const MAKERS: [FunctionRow; 22] = [
 
 /// The test-hook constructors.
 #[cfg(feature = "test-hooks")]
-pub(super) const TEST_MAKERS: [FunctionRow; 3] = [
+pub(super) const TEST_MAKERS: [FunctionRow; 4] = [
     FunctionRow::kw::<MakePanicCounter>(
         c"_make_panic_counter",
         c"Test hook: a pool whose first step panics.",
@@ -410,5 +416,9 @@ pub(super) const TEST_MAKERS: [FunctionRow; 3] = [
     FunctionRow::kw::<MakeMultiProbe>(
         c"_make_multi_probe",
         c"Test hook: a pool with two discrete heads, MultiDiscrete([3, 5]).",
+    ),
+    FunctionRow::kw::<MakeActionEchoProbe>(
+        c"_make_action_echo_probe",
+        c"Test hook: a pool that echoes every action head kind (space 0 box of 3, 1 dict, 2 tuple, 3 box of 1).",
     ),
 ];
