@@ -1875,6 +1875,7 @@ where
         rec: None,
         layout,
         views,
+        exports: crate::export_cache::ExportCell::default(),
         storage,
         render,
         adaptive,

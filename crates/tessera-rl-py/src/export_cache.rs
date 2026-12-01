@@ -57,12 +57,14 @@ impl ExportCache {
 
     /// The cached export of `spec`, if `spec` is the `index`-th spec of the
     /// set this cache was built for.
+    #[must_use]
     pub(crate) fn get(&self, index: usize, spec: &ViewSpec) -> Option<&Export> {
         let (addr, export) = self.exports.get(index)?;
         (*addr == core::ptr::from_ref(spec).addr()).then_some(export)
     }
 
     /// Whether this cache was built for `storage` and `set`.
+    #[must_use]
     fn matches(&self, storage: &Arc<OutputStorage>, set: &Arc<ViewSet>) -> bool {
         Arc::ptr_eq(&self.storage, storage) && Arc::ptr_eq(&self.set, set)
     }

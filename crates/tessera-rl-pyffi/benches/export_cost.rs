@@ -6,7 +6,7 @@
 //! call builds one export per view (13 for CartPole); since #824 a Sync
 //! environment builds them once and clones them per call.
 //!
-//! Run it with PyO3's `extension-module` feature, as CI tests this crate, so
+//! Run it with the `pyo3/extension-module` feature, as CI tests this crate, so
 //! the binary does not link libpython:
 //! `cargo bench -p tessera-rl-pyffi --features pyo3/extension-module --bench export_cost`.
 

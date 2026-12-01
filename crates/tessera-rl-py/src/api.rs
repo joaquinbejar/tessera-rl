@@ -1488,7 +1488,9 @@ fn borrowed_views<'py>(g: Gil<'py>, ops: &dyn PoolOps) -> CResult<Mine<'py>> {
         let next = core::cell::Cell::new(0usize);
         return views_dict(g, set, |spec| {
             let index = next.get();
-            next.set(index.saturating_add(1));
+            // At most a few dozen views: the add cannot overflow; a failed
+            // add would only make every later lookup miss and fall back.
+            next.set(index.checked_add(1).unwrap_or(usize::MAX));
             match cache.get(index, spec) {
                 Some(export) => view_of(g, &storage, export.clone(), Track::Storage),
                 None => new_view(g, &storage, spec, Track::Storage),
