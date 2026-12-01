@@ -14,6 +14,7 @@
 use core::num::NonZeroU32;
 use std::collections::VecDeque;
 use std::hint::black_box;
+use std::time::{Duration, Instant};
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use tessera_rl_engine::{EnvPool, Masked, PoolOptions, Record, Reseed};
@@ -144,6 +145,27 @@ fn bench(c: &mut Criterion) {
             });
         });
     }
+    // #825 probe: setting the root alone, and the same 256-simulation call
+    // with its set_root outside the timed region.
+    let mut m = Mcts::new(pool(1_024, 8), cfg).unwrap();
+    group.bench_function("set_root_1024", |b| {
+        b.iter(|| {
+            black_box(m.pool_mut().set_root(black_box(&start)).unwrap());
+        });
+    });
+    group.bench_function("puct_256_run_only", |b| {
+        b.iter_custom(|iters| {
+            let mut total = Duration::ZERO;
+            for _ in 0..iters {
+                m.pool_mut().set_root(&start).unwrap();
+                let begun = Instant::now();
+                m.run(&mut Uniform).unwrap();
+                black_box(m.select_action(0.0).unwrap());
+                total += begun.elapsed();
+            }
+            total
+        });
+    });
     // ADR-0104 PR 1 (#825): B1, a longer call with larger batches.
     let mut long_cfg = PuctConfig::default();
     long_cfg.simulations = 800;
