@@ -208,7 +208,7 @@ def test_native_mixed_wire_refuses_other_forms():
         d, c = discrete.tobytes(), continuous.tobytes()
         with pytest.raises(TypeError, match="tuple"):
             e._native.step(d)
-        with pytest.raises(_native.ArgumentError, match="2 items"):
+        with pytest.raises(_native.ActionError, match="2 items"):
             e._native.step((d, c, c))
         with pytest.raises(TypeError, match="bytes"):
             e._native.step((d, memoryview(c)))

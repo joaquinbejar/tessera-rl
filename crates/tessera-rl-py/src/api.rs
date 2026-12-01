@@ -1191,18 +1191,24 @@ fn actions_of(g: Gil, inner: &Inner, actions: Ref<'_>, views: Views) -> CResult<
     })
 }
 
-/// What a mixed action space's actions are, for the refusals: a later
-/// change may accept more item types inside the same tuple.
-const MIXED: &str = "the actions of a mixed action space, a tuple (int32 bytes, float32 bytes),";
+/// Whose actions the mixed refusals name; each message also names the
+/// accepted form, so a later change may accept more item types inside the
+/// same tuple.
+const MIXED: &str = "the actions of a mixed action space";
 
-/// The two buffers of a mixed action space (#820).
+/// The two buffers of a mixed action space (#820): an exact tuple of two
+/// exact `bytes`. Another type is a `TypeError`, as for any action buffer;
+/// another item count is an `ActionError`.
 fn mixed_of(g: Gil, actions: Ref<'_>) -> CResult<Wire> {
     let items = capi::tuple_items(g, actions, MIXED)?;
     let [discrete, continuous] = items.as_slice() else {
         return Err(error(
             g,
-            Kind::Argument,
-            format!("{MIXED} have 2 items, not {}", items.len()),
+            Kind::Action,
+            format!(
+                "{MIXED} are a tuple (int32 bytes, float32 bytes) of 2 items, not {}",
+                items.len()
+            ),
         ));
     };
     let discrete = int32_of(
