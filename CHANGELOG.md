@@ -215,6 +215,7 @@ the API is not stable, and any 0.x release may break it.
 
 ### Fixed
 
+- `scripts/check_onnx_skips.py` expects the Windows-only ONNX test to skip on the Linux `python-onnx` job, with its reason, so the job passes again; broken since #648.
 - `scripts/check_simd_disasm.py` finds the emitted assembly under both build layouts: cargo 1.100 writes it to `release/build/<crate>/<hash>/out` instead of `release/deps`, so the check found no file (#812).
 - `scripts/check_simd_disasm.py` no longer treats the integer entry points `run_*_lanes<GridLanes StepKernel>` as the float lane step: `run_avx2` is a prefix of `run_avx2_lanes`, so since GridLanes (#745) the float check expected packed `f64` multiplies in an integer kernel and failed the `clippy and test` jobs on every runner.
 - The AlphaZero example's group kill also counts members that macOS's `ps` shows as exiting (the `E` flag, as `?E` or `?Es` while a SIGKILLed process tears down) as gone, checks once more when its confirmation window ends, and on an unconfirmed kill writes the leader's exit status and the group's remaining members with their `ps` state to stderr (#807 follow-up): the zombie-only rule of the previous fix still failed the macOS wheels job while a killed descendant was exiting.
