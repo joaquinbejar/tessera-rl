@@ -24,6 +24,7 @@ mod batched;
 mod continuous_probe;
 mod env;
 mod errors;
+mod export_cache;
 mod ffi;
 mod league_api;
 #[cfg(feature = "test-hooks")]

@@ -17,7 +17,7 @@ use crate::errors::{Kind, error, to_py};
 use crate::ffi::capi::{self, CResult, Gil, Mine, Raised, Ref};
 use crate::ffi::inner::Inner;
 use crate::ffi::snapshot_type;
-use crate::ffi::view_type::{Track, new_view};
+use crate::ffi::view_type::{Track, new_view, view_of};
 use crate::policy::policy_spec;
 use crate::split::{HalfOutput, Polled, SplitOps};
 use crate::view::{ViewSet, ViewSpec};
@@ -1477,7 +1477,24 @@ pub(crate) fn no_format(g: Gil) -> impl FnOnce() -> Raised {
 /// next call that writes outputs.
 fn borrowed_views<'py>(g: Gil<'py>, ops: &dyn PoolOps) -> CResult<Mine<'py>> {
     let set = ops.views().ok_or_else(no_format(g))?;
+    // Per call: a poisoned pool is refused before any view is made.
     let storage = ops.readable_storage().map_err(|e| to_py(g, e))?;
+    // The exports are built once per environment and cloned here (#824); the
+    // views themselves are new per call, stamped with this call's generation.
+    if let Some(cache) = ops
+        .export_cell()
+        .and_then(|c| c.get_or_build(&storage, set))
+    {
+        let next = core::cell::Cell::new(0usize);
+        return views_dict(g, set, |spec| {
+            let index = next.get();
+            next.set(index.saturating_add(1));
+            match cache.get(index, spec) {
+                Some(export) => view_of(g, &storage, export.clone(), Track::Storage),
+                None => new_view(g, &storage, spec, Track::Storage),
+            }
+        });
+    }
     views_dict(g, set, |spec| new_view(g, &storage, spec, Track::Storage))
 }
 
