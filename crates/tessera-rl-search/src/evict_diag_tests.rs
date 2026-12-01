@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! #823 diagnostic, run by the gate with `--ignored --nocapture`: the
-//! search_step `puct_256_full_oldest_{1024,16384}` workload (a persistent
+//! `search_step` `puct_256_full_oldest_{1024,16384}` workload (a persistent
 //! tree under `Eviction::Oldest`, 256 simulations a call, batch 8), and
 //! the histogram of victims per eviction plan after the warm-up.
 
