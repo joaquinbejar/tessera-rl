@@ -53,21 +53,21 @@ pub(crate) fn int32_layout(
 mod tests {
     use super::{Int32Layout, int32_layout};
 
-    fn layout(words: usize, little: bool) -> Option<Int32Layout> {
-        Some(Int32Layout { words, little })
+    fn layout(words: usize, little: bool) -> Int32Layout {
+        Int32Layout { words, little }
     }
 
     #[test]
     fn test_int32_layout_native_and_equals_formats_are_native_order() {
         for f in [b"i".as_slice(), b"=i", b"l", b"=l"] {
-            assert_eq!(int32_layout(Some(f), 4, 8), layout(2, false), "{f:?}");
+            assert_eq!(int32_layout(Some(f), 4, 8), Some(layout(2, false)), "{f:?}");
         }
     }
 
     #[test]
     fn test_int32_layout_little_endian_formats_are_little() {
         for f in [b"<i".as_slice(), b"<l"] {
-            assert_eq!(int32_layout(Some(f), 4, 8), layout(2, true), "{f:?}");
+            assert_eq!(int32_layout(Some(f), 4, 8), Some(layout(2, true)), "{f:?}");
         }
     }
 
@@ -114,8 +114,8 @@ mod tests {
 
     #[test]
     fn test_int32_layout_lengths_zero_and_multiples_of_four_count_words() {
-        assert_eq!(int32_layout(Some(b"i"), 4, 0), layout(0, false));
-        assert_eq!(int32_layout(Some(b"i"), 4, 8), layout(2, false));
-        assert_eq!(int32_layout(Some(b"<i"), 4, 4096), layout(1024, true));
+        assert_eq!(int32_layout(Some(b"i"), 4, 0), Some(layout(0, false)));
+        assert_eq!(int32_layout(Some(b"i"), 4, 8), Some(layout(2, false)));
+        assert_eq!(int32_layout(Some(b"<i"), 4, 4096), Some(layout(1024, true)));
     }
 }
