@@ -112,6 +112,15 @@ def problems(arch: str, text: str) -> list[str]:
     return found
 
 
+def assembly(pattern: str) -> list[pathlib.Path]:
+    """Every ``.s`` file named ``pattern`` under the release output.
+
+    Cargo up to 1.99 writes it to ``release/deps`` (``release/examples`` for an
+    example); cargo 1.100 writes it to ``release/build/<crate>/<hash>/out`` (#812).
+    """
+    return sorted((OUT / "release").rglob(pattern))
+
+
 def main() -> int:
     arch = {"arm64": "aarch64", "amd64": "x86_64"}.get(platform.machine().lower(), platform.machine().lower())
     if arch not in LEVELS:
@@ -123,7 +132,7 @@ def main() -> int:
         cwd=ROOT,
         check=True,
     )
-    files = sorted((OUT / "release" / "deps").glob("tessera_rl_classic-*.s"))
+    files = assembly("tessera_rl_classic-*.s")
     if len(files) != 1:
         sys.stderr.write(f"expected one assembly file, found {files}\n")
         return 1
@@ -133,7 +142,7 @@ def main() -> int:
         cwd=ROOT,
         check=True,
     )
-    probes = sorted((OUT / "release" / "examples").glob("int_lanes_probe-*.s"))
+    probes = assembly("int_lanes_probe-*.s")
     if len(probes) != 1:
         sys.stderr.write(f"expected one probe assembly file, found {probes}\n")
         return 1
