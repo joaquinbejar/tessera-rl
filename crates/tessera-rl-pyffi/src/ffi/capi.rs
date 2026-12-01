@@ -1343,21 +1343,40 @@ pub fn memoryview_int32(
         return Ok(Err("an actions memoryview must hold int32 values"));
     }
     let little = format.first() == Some(&b'<');
-    let n = usize::try_from(len).unwrap_or(0) / 4;
+    // A conforming exporter has `len == product(shape) * itemsize`, but
+    // `memoryview` copies `len` from the exporter unchecked: refuse a
+    // negative or ragged length before anything is reserved (#814 second
+    // reader), so the copy below can never outrun the reservation.
+    let Ok(total) = usize::try_from(len) else {
+        return Ok(Err("an actions memoryview must hold int32 values"));
+    };
+    if total % 4 != 0 {
+        return Ok(Err("an actions memoryview must hold int32 values"));
+    }
+    let n = total / 4;
     let mut words: Vec<i32> = Vec::new();
     if n > 0 {
         words.reserve_exact(n);
-        // SAFETY: `n` i32s (`len` bytes, as `itemsize` is 4) of owned spare
-        // capacity, which no one else can reach; CPython copies the export
-        // into them (a callout: on failure it sets an exception). No Rust
-        // reference to the exported memory is formed.
+        // The copy length is derived from the reservation, not from the
+        // export: `bytes == 4 * n`, and CPython refuses (ValueError) any
+        // length other than the export's own.
+        let bytes = n
+            .checked_mul(4)
+            .and_then(|b| ffi::Py_ssize_t::try_from(b).ok())
+            .ok_or_else(|| raise(g, runtime_error(), "an actions buffer too large"))?;
+        // SAFETY: `words` owns spare capacity for `n` i32s, that is
+        // `bytes == 4 * n` bytes, which no one else can reach; CPython copies
+        // at most `bytes` bytes of the export into them (a callout: on
+        // failure, including a length mismatch, it sets an exception and
+        // writes nothing past them). No Rust reference to the exported
+        // memory is formed.
         let rc =
-            unsafe { thunks::c_buffer_to_contiguous(words.as_mut_ptr().cast(), v, len, order) };
+            unsafe { thunks::c_buffer_to_contiguous(words.as_mut_ptr().cast(), v, bytes, order) };
         if rc != 0 {
             return Err(RAISED);
         }
-        // SAFETY: the successful copy initialized all `n` values; every bit
-        // pattern is a valid `i32`.
+        // SAFETY: the successful copy wrote exactly `bytes == 4 * n` bytes,
+        // initializing all `n` values; every bit pattern is a valid `i32`.
         unsafe { words.set_len(n) };
     }
     drop(release);

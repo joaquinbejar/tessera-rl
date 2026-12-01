@@ -4,6 +4,7 @@ native step as a memoryview, with no Python pass over it. Every other input
 keeps the converting path; errors stay ``ActionError`` before the pool is
 touched."""
 
+import ctypes
 import struct
 
 import numpy as np
@@ -269,4 +270,31 @@ def test_native_step_takes_exactly_one_argument(args):
     before = env.snapshot(0)
     with pytest.raises(TypeError):
         env._native.step(*args)
+    assert env.snapshot(0) == before
+
+
+def test_native_step_little_endian_prefixed_int32_view_matches_the_bytes_path():
+    # #814: ctypes exports "<i"; the prefixed little-endian form is accepted.
+    a, b = cartpole(2, 3), cartpole(2, 3)
+    view = memoryview((ctypes.c_int32 * 2)(1, 0))
+    assert view.format == "<i" and view.itemsize == 4
+    a._native.step(view)
+    b._native.step(np.array([1, 0], dtype=np.int32).tobytes())
+    assert a.snapshot(0) == b.snapshot(0)
+    assert a.snapshot(1) == b.snapshot(1)
+
+
+@pytest.mark.parametrize(
+    "ctype",
+    [ctypes.c_int32.__ctype_be__, ctypes.c_long, ctypes.c_int64, ctypes.c_uint32],
+)
+def test_native_step_refuses_other_ctypes_int_views(ctype):
+    # #814: ">i", "<l" or "<q" at 8 bytes, "<I": refused before the copy.
+    view = memoryview((ctype * 2)())
+    if view.itemsize == 4 and view.format in ("<i", "<l"):
+        pytest.skip(f"{view.format} at 4 bytes is int32 on this platform")
+    env = cartpole()
+    before = env.snapshot(0)
+    with pytest.raises(t.ActionError, match="must hold int32"):
+        env._native.step(view)
     assert env.snapshot(0) == before
