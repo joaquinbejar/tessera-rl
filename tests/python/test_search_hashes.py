@@ -86,6 +86,18 @@ def test_search_hashes_flag_is_keyword_only():
         s.run(canned, False)
 
 
+@pytest.mark.parametrize("flag", [1, 0, None, "no", np.bool_(False)])
+def test_search_hashes_flag_must_be_a_bool(flag):
+    s, g = search(), SearchGroup(1, simulations=64)
+    g.set_root(0, root("33"))
+    before = (s.tree_hash(), s.calls, g.tree_hash(0), g.calls(0))
+    with pytest.raises(TypeError, match="hashes must be a bool"):
+        s.run(canned, hashes=flag)
+    with pytest.raises(TypeError, match="hashes must be a bool"):
+        g.run(canned, hashes=flag)
+    assert (s.tree_hash(), s.calls, g.tree_hash(0), g.calls(0)) == before
+
+
 def test_search_native_hashes_flag_must_be_a_bool():
     s = search()
     before = s.tree_hash()

@@ -104,6 +104,13 @@ def _wire_problem(response, n: int, actions: int) -> str | None:
     return None
 
 
+def _check_hashes(hashes) -> None:
+    """``hashes`` must be an exact ``bool``, as the native side requires;
+    nothing is coerced."""
+    if type(hashes) is not bool:
+        raise TypeError(f"hashes must be a bool, not {type(hashes).__name__}")
+
+
 def _bridge(evaluator, actions: int, leaves, obs_bytes: int, raised: list):
     """The native callback around ``evaluator``: it decodes one batch,
     calls the evaluator and encodes its response, keeping the evaluator's
@@ -190,6 +197,7 @@ class Search:
         With ``hashes=False`` the evaluator's third argument is ``None``;
         with an ``OnnxEvaluator``, which never receives hashes, the flag is
         accepted and has no effect."""
+        _check_hashes(hashes)
         if isinstance(evaluator, OnnxEvaluator):
             # One session per search: built on the first call with this
             # evaluator, and again when another evaluator is passed.
@@ -201,7 +209,7 @@ class Search:
         raised = []
         call = _bridge(evaluator, self.actions, self._leaves, self._obs_bytes, raised)
         try:
-            self._native.run(call, bool(hashes))
+            self._native.run(call, hashes)
         except Exception as exc:
             if raised and exc is raised[0]:
                 # A fixed message: formatting the exception, or even naming
@@ -323,10 +331,11 @@ class SearchGroup:
     def run(self, evaluator, *, hashes: bool = True) -> None:
         """One group call with ``evaluator``; with ``hashes=False`` its
         third argument is ``None``."""
+        _check_hashes(hashes)
         raised = []
         call = _bridge(evaluator, self.actions, self._leaves, self._obs_bytes, raised)
         try:
-            self._native.run(call, bool(hashes))
+            self._native.run(call, hashes)
         except Exception as exc:
             if raised and exc is raised[0]:
                 err = _native.EvaluatorError("the evaluator raised")
