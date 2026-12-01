@@ -5,9 +5,13 @@
 //!
 //! While a call runs, the first write to a node slot saves the node, its
 //! record and its rewards, and the first write to an edge saves the edge
-//! (copy on write); the free list, the root and the allocation counter are
-//! saved when the call starts. The journal holds at most one copy of each
-//! slot and edge, so its storage is bounded by the tree's own and is
+//! (copy on write); the root and the allocation counter are saved when the
+//! call starts. The free list is a stack changed only by
+//! `free_push` and `free_pop`: the journal
+//! keeps its low-water mark and the slots popped below the length it had
+//! at the start, so `begin` is O(1) and rollback is O(operations of the
+//! call), not O(capacity) (#818). The journal holds at most one copy of
+//! each slot and edge, so its storage is bounded by the tree's own and is
 //! allocated at construction (it is counted in the memory budget).
 
 use tessera_rl_core::{AdaptiveValues, Environment, RecordLayout};
@@ -27,7 +31,12 @@ pub(crate) struct Journal<E: Environment> {
     pub(crate) stacks: Vec<u8>,
     pub(crate) edge_saved: Vec<bool>,
     pub(crate) edges: Vec<(usize, Edge)>,
-    pub(crate) free: Vec<u32>,
+    /// The free list's lowest length during the call: its prefix up to
+    /// here is the one the call started with.
+    pub(crate) free_low: usize,
+    /// Slots of the starting free list popped below `free_low`, in pop
+    /// order (top of the stack first).
+    pub(crate) free_popped: Vec<u32>,
     pub(crate) root: u32,
     pub(crate) next_alloc: u64,
 }
@@ -47,7 +56,8 @@ impl<E: Environment> Journal<E> {
             stacks: Vec::new(),
             edge_saved: vec![false; edges],
             edges: Vec::with_capacity(edges),
-            free: Vec::with_capacity(capacity),
+            free_low: 0,
+            free_popped: Vec::with_capacity(capacity),
             root: 0,
             next_alloc: 0,
         }
@@ -71,8 +81,8 @@ where
         j.rewards.clear();
         j.stacks.clear();
         j.edges.clear();
-        j.free.clear();
-        j.free.extend_from_slice(&self.free);
+        j.free_low = self.free.len();
+        j.free_popped.clear();
         j.root = self.root;
         j.next_alloc = self.next_alloc;
     }
@@ -124,8 +134,10 @@ where
                 *e = edge;
             }
         }
-        self.free.clear();
-        self.free.extend_from_slice(&j.free);
+        // The prefix below the low-water mark is untouched; above it the
+        // starting list is the popped slots in reverse pop order.
+        self.free.truncate(j.free_low);
+        self.free.extend(j.free_popped.iter().rev());
         self.root = j.root;
         self.next_alloc = j.next_alloc;
         self.finish();
@@ -165,5 +177,23 @@ where
                 *f = true;
             }
         }
+    }
+
+    /// Returns `slot` to the free list. A push needs no journal entry:
+    /// rollback truncates to the low-water mark.
+    pub(crate) fn free_push(&mut self, slot: u32) {
+        self.free.push(slot);
+    }
+
+    /// Takes the next free slot, journaling it when it came from the list
+    /// the call started with.
+    pub(crate) fn free_pop(&mut self) -> Option<u32> {
+        let slot = self.free.pop()?;
+        let j = &mut self.journal;
+        if j.on && self.free.len() < j.free_low {
+            j.free_low = self.free.len();
+            j.free_popped.push(slot);
+        }
+        Some(slot)
     }
 }

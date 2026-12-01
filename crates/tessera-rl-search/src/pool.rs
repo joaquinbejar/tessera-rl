@@ -714,7 +714,7 @@ where
             ..Node::FREE
         };
         if !retired {
-            self.free.push(slot);
+            self.free_push(slot);
         }
     }
 
@@ -874,7 +874,7 @@ where
             });
         }
         self.free_unprotected();
-        let Some(slot) = self.free.pop() else {
+        let Some(slot) = self.free_pop() else {
             return Err(SearchError::CapacityExceeded {
                 capacity: self.capacity,
             });
@@ -1253,7 +1253,7 @@ where
             let Some(p) = self.planned.get(row).copied() else {
                 continue;
             };
-            let Some(slot) = self.free.pop() else {
+            let Some(slot) = self.free_pop() else {
                 continue;
             };
             self.touch_node(slot);

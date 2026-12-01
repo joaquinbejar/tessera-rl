@@ -180,6 +180,7 @@ the API is not stable, and any 0.x release may break it.
 
 ### Changed
 
+- `Mcts::run` and every journaled search call no longer copy the pool's free list when they start, and a failed call restores it in time proportional to the call's own allocations (#818): the fixed cost of a call no longer grows with `SearchOptions::capacity`. Rollback still restores the tree bit for bit (`tree_hash` unchanged).
 - The `wheels` workflow's preflight runs on the xaskar runner instead of m4 (#787): every leg waits on its commit and time outputs, so a stopped m4 runner held the whole run (46167070408). macOS still builds on m4.
 - The `wheels` workflow's preflight no longer refuses while other runs of the repository are active or queued (#787, the owner's decision): it lists them in the log and never fails, and the jobs queue on their runners.
 - The aarch64 Linux wheels (manylinux_2_28 and musllinux_1_2) are built with the `wheel` profile, W1 (fat LTO, one codegen unit), as the x86-64 Linux wheel is (#770); each job also builds W0 and compares the two, so its timeout is 60 minutes, sized from the first runs (14.1 to 19.0 minutes). macOS stays on the release profile.

@@ -2,7 +2,8 @@
 
 //! Search costs on Connect Four: one batched expansion of the root's 7
 //! children, and one PUCT call of 256 simulations (selection, batched
-//! expansion, evaluation by a uniform evaluator, and backup).
+//! expansion, evaluation by a uniform evaluator, and backup) in a pool of
+//! 1024 nodes and in one of 262144.
 
 #![expect(clippy::unwrap_used, reason = "bench setup unwraps")]
 
@@ -48,6 +49,8 @@ fn pool(capacity: u32, batch: u32) -> SearchPool<Connect4, Masked> {
         NonZeroU32::new(batch).unwrap(),
     );
     o.eviction = Eviction::Oldest;
+    // The large pool of the capacity case is above the default budget.
+    o.budget_bytes = 1 << 34;
     SearchPool::new(Connect4Config {}, o, &root(), EnvPool::with_masks).unwrap()
 }
 
@@ -66,15 +69,19 @@ fn bench(c: &mut Criterion) {
     });
     let mut cfg = PuctConfig::default();
     cfg.simulations = 256;
-    let mut m = Mcts::new(pool(1_024, 8), cfg).unwrap();
     let start = root();
-    group.bench_function("puct_256", |b| {
-        b.iter(|| {
-            m.pool_mut().set_root(&start).unwrap();
-            m.run(&mut Uniform).unwrap();
-            black_box(m.select_action(0.0).unwrap());
+    // The call's fixed cost against the pool's capacity (#818): the same
+    // search in a small pool and in one 256 times larger.
+    for (name, capacity) in [("puct_256", 1_024), ("puct_256_cap_262144", 262_144)] {
+        let mut m = Mcts::new(pool(capacity, 8), cfg).unwrap();
+        group.bench_function(name, |b| {
+            b.iter(|| {
+                m.pool_mut().set_root(&start).unwrap();
+                m.run(&mut Uniform).unwrap();
+                black_box(m.select_action(0.0).unwrap());
+            });
         });
-    });
+    }
     group.finish();
 }
 
