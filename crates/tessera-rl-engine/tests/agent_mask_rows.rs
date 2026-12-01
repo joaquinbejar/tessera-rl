@@ -146,7 +146,7 @@ fn test_agent_rows_after_fork_over_stale_rows_match_a_fresh_pool() {
         // Instances 1 and 2 diverge from 0 by their seeds, then take 0's
         // record.
         for s in 0..before {
-            step(&mut p, i32::try_from(s % 2).unwrap());
+            step(&mut p, s % 2);
         }
         p.fork(0, &[1, 2]).unwrap();
         let snap = p.snapshot(0).unwrap();
@@ -172,14 +172,17 @@ fn test_agent_rows_after_reset_over_stale_rows_match_a_fresh_pool() {
         }
         p.reset_all(Reseed::List(&[Seed::new(11), Seed::new(12)]))
             .unwrap();
-        let q = {
-            let mut q = pool_with(2, 1, cfg.clone(), mode);
-            q.reset_all(Reseed::List(&[Seed::new(11), Seed::new(12)]))
-                .unwrap();
-            q
-        };
-        for i in 0..2 {
-            assert_eq!(rows(&p, i), rows(&q, i), "before {before}, instance {i}");
+        // Generations count occupants across episodes (a reset keeps
+        // them), so the reference is a fresh pool restored from the reset
+        // record, not a never-stepped pool.
+        for id in 0..2 {
+            let i = usize::try_from(id).unwrap();
+            let snap = p.snapshot(id).unwrap();
+            assert_eq!(
+                rows(&p, i),
+                fresh(&snap, &cfg, mode),
+                "before {before}, instance {id}"
+            );
         }
         steps_match_fresh(&mut p, &cfg, mode, 6);
     }
