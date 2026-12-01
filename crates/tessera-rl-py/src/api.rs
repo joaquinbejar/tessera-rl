@@ -1497,9 +1497,7 @@ pub(crate) fn views_dict<'py>(
         capi::dict_set(g, &d, c"state", &state)?;
     }
     for (key, spec) in &set.others {
-        let key =
-            std::ffi::CString::new(*key).map_err(|_| error(g, Kind::Argument, "key".to_owned()))?;
-        capi::dict_set(g, &d, &key, &view(spec)?)?;
+        capi::dict_set(g, &d, key, &view(spec)?)?;
     }
     Ok(d)
 }
