@@ -225,7 +225,7 @@ where
     /// Bytes of node storage per slot: the record, the node, one edge per
     /// action and one reward per agent, twice (the tree and its rollback
     /// journal, which holds at most one copy of each), plus the per-call
-    /// flags.
+    /// flags and the eviction planner's heap entry (#823).
     #[must_use]
     pub fn bytes_per_node(actions: u32) -> u64 {
         Self::bytes_per_node_with(actions, 0)
@@ -243,7 +243,14 @@ where
             + idx(actions).saturating_mul(size_of::<Edge>() + size_of::<usize>())
             + E::MAX_AGENTS.saturating_mul(size_of::<f32>());
         let flags = 3 + idx(actions);
-        u64::try_from(once.saturating_mul(2).saturating_add(flags)).unwrap_or(u64::MAX)
+        // Plan scratch, not journalled: counted once.
+        let heap = size_of::<core::cmp::Reverse<(u64, u32)>>();
+        u64::try_from(
+            once.saturating_mul(2)
+                .saturating_add(flags)
+                .saturating_add(heap),
+        )
+        .unwrap_or(u64::MAX)
     }
 
     /// A pool rooted at `root`, a record of an instance with config `cfg`.
