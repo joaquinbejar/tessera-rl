@@ -93,8 +93,12 @@ def problems(arch: str, text: str) -> list[str]:
         found.append(f"fused operation: {m.group(0).strip()}")
     bodies = functions(text)
     for level, packed in LEVELS[arch].items():
-        names = [name for name in bodies if level in name and "StepKernel" in name.replace("$LT$", "")]
-        names = names or [name for name in bodies if level in name]
+        # ``run_avx2`` is a prefix of the integer entry point
+        # ``run_avx2_lanes``, which this crate instantiates for GridLanes'
+        # ``StepKernel`` (#745); those are checked by ``int_problems``.
+        candidates = [name for name in bodies if level in name and f"{level}_lanes" not in name]
+        names = [name for name in candidates if "StepKernel" in name.replace("$LT$", "")]
+        names = names or candidates
         if not names:
             found.append(f"{level}: no entry point in the assembly")
         for name in names:
