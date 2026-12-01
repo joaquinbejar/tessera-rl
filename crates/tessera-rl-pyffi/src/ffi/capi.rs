@@ -71,6 +71,7 @@ use core::ptr::{self, NonNull};
 
 use pyo3::ffi;
 
+use super::int32_layout::{Int32Layout, int32_layout};
 use super::thunks;
 
 /// Proof that the interpreter is attached to this thread. Only entries
@@ -1307,7 +1308,6 @@ pub fn memoryview_int32(
             unsafe { thunks::c_buffer_release(self.0) };
         }
     }
-    const FORMATS: [&[u8]; 6] = [b"i", b"=i", b"<i", b"l", b"=l", b"<l"];
     if !b.is_exact(&raw mut ffi::PyMemoryView_Type) {
         return Err(wrong(g, what, "bytes or a memoryview"));
     }
@@ -1331,29 +1331,21 @@ pub fn memoryview_int32(
     // the format pointer), not the exported memory.
     let fields = unsafe { &*v };
     let (len, itemsize, format_ptr) = (fields.len, fields.itemsize, fields.format);
-    let format: &[u8] = if format_ptr.is_null() {
-        b"B"
+    let format = if format_ptr.is_null() {
+        None
     } else {
         // SAFETY: the export's NUL-terminated format string, fixed for the
         // export's lifetime (no exporter rewrites it); read before the
         // release below, not kept past it.
-        unsafe { CStr::from_ptr(format_ptr) }.to_bytes()
+        let bytes = unsafe { CStr::from_ptr(format_ptr) }.to_bytes();
+        Some(bytes)
     };
-    if itemsize != 4 || !FORMATS.contains(&format) {
-        return Ok(Err("an actions memoryview must hold int32 values"));
-    }
-    let little = format.first() == Some(&b'<');
-    // A conforming exporter has `len == product(shape) * itemsize`, but
-    // `memoryview` copies `len` from the exporter unchecked: refuse a
-    // negative or ragged length before anything is reserved (#814 second
-    // reader), so the copy below can never outrun the reservation.
-    let Ok(total) = usize::try_from(len) else {
+    // Format, item size and a negative or ragged length are refused before
+    // anything is reserved (#814 second reader, #822), so the copy below can
+    // never outrun the reservation.
+    let Some(Int32Layout { words: n, little }) = int32_layout(format, itemsize, len) else {
         return Ok(Err("an actions memoryview must hold int32 values"));
     };
-    if total % 4 != 0 {
-        return Ok(Err("an actions memoryview must hold int32 values"));
-    }
-    let n = total / 4;
     let mut words: Vec<i32> = Vec::new();
     if n > 0 {
         words.reserve_exact(n);

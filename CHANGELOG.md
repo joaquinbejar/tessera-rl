@@ -180,6 +180,7 @@ the API is not stable, and any 0.x release may break it.
 
 ### Changed
 
+- `tessera-rl-pyffi`: the int32 format and length decision of the step's memoryview path is a pure helper with unit tests, including formats no stdlib exporter produces (`=i`, `=l`, `!i`) and lengths -4, 0, 6, 8 (#822). No behaviour change.
 - Python `step` with an int32 array: CPython copies the actions memoryview straight into the int32 actions, dropping the intermediate byte copy and the decode pass, and the native `step` is registered as `METH_O`, so no argument tuple is built per step; a wrong arity now raises CPython's own `TypeError` message (#814). `tessera-rl-pyffi` adds `object::MethodArg`, `MethodRow::arg` and `capi::memoryview_int32`.
 - The `wheels` workflow's preflight runs on the xaskar runner instead of m4 (#787): every leg waits on its commit and time outputs, so a stopped m4 runner held the whole run (46167070408). macOS still builds on m4.
 - The `wheels` workflow's preflight no longer refuses while other runs of the repository are active or queued (#787, the owner's decision): it lists them in the log and never fails, and the jobs queue on their runners.
