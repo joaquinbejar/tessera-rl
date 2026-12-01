@@ -145,7 +145,58 @@ fn bench(c: &mut Criterion) {
             });
         });
     }
-    // #825 probe: setting the root alone, and the same 256-simulation call
+    // A full tree under Eviction::Oldest (#823): the tree persists across
+    // iterations, so after the warm-up expansions evict.
+    for capacity in [1_024u32, 16_384] {
+        let mut m = Mcts::new(pool(capacity, 8), cfg).unwrap();
+        m.pool_mut().set_root(&start).unwrap();
+        // Warm-up: about twice the capacity in new nodes (up to 256 per
+        // call), so the pool has filled and is evicting.
+        for _ in 0..=(2 * capacity / 256) {
+            m.run(&mut Uniform).unwrap();
+        }
+        group.bench_function(format!("puct_256_full_oldest_{capacity}"), |b| {
+            b.iter(|| {
+                m.run(&mut Uniform).unwrap();
+                black_box(m.select_action(0.0).unwrap());
+            });
+        });
+    }
+    // Many victims per plan (#823): every inner node is held, so each
+    // expansion of 64 children into a full pool evicts the 64 oldest
+    // fourth-ply leaves, one slot each. The evicted leaves' edges are the
+    // next iteration's requests, so the pool stays full and the plan
+    // always needs 64 victims.
+    let (mut s, edges) = many_victims_pool();
+    let (built, rest) = edges.split_at(edges.len() - 64);
+    let mut live: VecDeque<_> = built.iter().copied().collect();
+    let mut pending: VecDeque<_> = rest.iter().copied().collect();
+    live.reserve(64);
+    pending.reserve(64);
+    let mut requests = Vec::with_capacity(64);
+    let mut out = vec![s.root(); 64];
+    group.bench_function("expand_64_many_victims", |b| {
+        b.iter(|| {
+            requests.clear();
+            requests.extend(pending.drain(..));
+            s.expand(black_box(&requests), &mut out).unwrap();
+            pending.extend(live.drain(..64));
+            live.extend(requests.iter().copied());
+            black_box(out.first().copied());
+        });
+    });
+    group.finish();
+}
+
+/// ADR-0104 PR 1 (#825): setting the root alone and a call with it
+/// untimed (the probe), B1 (a longer call with batches of 16), B4 (Gumbel
+/// roots) and B5 (failing calls with their rollback).
+fn bench_arena(c: &mut Criterion) {
+    let mut group = c.benchmark_group("search");
+    let mut cfg = PuctConfig::default();
+    cfg.simulations = 256;
+    let start = root();
+    // The probe: setting the root alone, and the same 256-simulation call
     // with its set_root outside the timed region.
     let mut m = Mcts::new(pool(1_024, 8), cfg).unwrap();
     group.bench_function("set_root_1024", |b| {
@@ -210,48 +261,8 @@ fn bench(c: &mut Criterion) {
             black_box(failed.is_err());
         });
     });
-    // A full tree under Eviction::Oldest (#823): the tree persists across
-    // iterations, so after the warm-up expansions evict.
-    for capacity in [1_024u32, 16_384] {
-        let mut m = Mcts::new(pool(capacity, 8), cfg).unwrap();
-        m.pool_mut().set_root(&start).unwrap();
-        // Warm-up: about twice the capacity in new nodes (up to 256 per
-        // call), so the pool has filled and is evicting.
-        for _ in 0..=(2 * capacity / 256) {
-            m.run(&mut Uniform).unwrap();
-        }
-        group.bench_function(format!("puct_256_full_oldest_{capacity}"), |b| {
-            b.iter(|| {
-                m.run(&mut Uniform).unwrap();
-                black_box(m.select_action(0.0).unwrap());
-            });
-        });
-    }
-    // Many victims per plan (#823): every inner node is held, so each
-    // expansion of 64 children into a full pool evicts the 64 oldest
-    // fourth-ply leaves, one slot each. The evicted leaves' edges are the
-    // next iteration's requests, so the pool stays full and the plan
-    // always needs 64 victims.
-    let (mut s, edges) = many_victims_pool();
-    let (built, rest) = edges.split_at(edges.len() - 64);
-    let mut live: VecDeque<_> = built.iter().copied().collect();
-    let mut pending: VecDeque<_> = rest.iter().copied().collect();
-    live.reserve(64);
-    pending.reserve(64);
-    let mut requests = Vec::with_capacity(64);
-    let mut out = vec![s.root(); 64];
-    group.bench_function("expand_64_many_victims", |b| {
-        b.iter(|| {
-            requests.clear();
-            requests.extend(pending.drain(..));
-            s.expand(black_box(&requests), &mut out).unwrap();
-            pending.extend(live.drain(..64));
-            live.extend(requests.iter().copied());
-            black_box(out.first().copied());
-        });
-    });
     group.finish();
 }
 
-criterion_group!(benches, bench);
+criterion_group!(benches, bench, bench_arena);
 criterion_main!(benches);
