@@ -1002,3 +1002,35 @@ fn test_gang_shared_hot_fields_do_not_share_cache_lines() {
         offset_of!(JobSlot, pending) / 128
     );
 }
+
+/// On the native address wait `run` publishes its job with no waker
+/// (#816): the last worker's decrement wakes the blocked caller by
+/// address. With no spinning the caller really blocks, on a thread other
+/// than the gang's creator, and every run completes with every worker
+/// counted.
+#[cfg(all(not(loom), not(miri)))]
+#[test]
+fn test_gang_native_run_without_waker_wakes_the_blocked_caller() {
+    let mut opts = address_options(4);
+    if opts.native.is_none() {
+        return;
+    }
+    opts.spin = 0;
+    let gang = Gang::new(&opts).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let runner = std::thread::spawn(move || {
+        let mut gang = gang;
+        let hits = AtomicUsize::new(0);
+        let mut ok = true;
+        for _ in 0..500 {
+            let panicked = gang.run(&|_w: usize| {
+                hits.fetch_add(1, Ordering::Relaxed);
+            });
+            ok &= panicked == Ok(false);
+        }
+        let _ = tx.send((ok, hits.load(Ordering::Relaxed)));
+        gang
+    });
+    assert_eq!(rx.recv_timeout(HANG_GUARD), Ok((true, 2000)));
+    drop(runner.join());
+}
