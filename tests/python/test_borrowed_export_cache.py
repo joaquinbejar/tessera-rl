@@ -45,8 +45,8 @@ def test_cached_borrowed_views_read_the_same_values_as_owned_outputs_every_step(
         sa, sb = a.step(acts), b.step(acts)
         np.testing.assert_array_equal(sa.observations["obs"], sb.observations["obs"])
         np.testing.assert_array_equal(sa.rewards, sb.rewards)
-        np.testing.assert_array_equal(sa.terminated, sb.terminated)
-        np.testing.assert_array_equal(sa.truncated, sb.truncated)
+        np.testing.assert_array_equal(sa.episode_terminated, sb.episode_terminated)
+        np.testing.assert_array_equal(sa.episode_truncated, sb.episode_truncated)
         raw = a._native.outputs()
         for key in FIELDS:
             assert np.asarray(raw[key]).tobytes() == bytes(b._native.outputs()[key]), key
