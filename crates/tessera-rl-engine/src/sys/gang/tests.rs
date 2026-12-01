@@ -5,7 +5,7 @@
 
 use core::num::NonZeroUsize;
 
-use super::{Faults, Gang, GangOptions, Job};
+use super::{Faults, Gang, GangOptions, Job, JobSlot, Shared};
 use crate::buffer::claim::Cursors;
 use crate::error::EngineError;
 use crate::sys::sync::{Arc, AtomicBool, AtomicUsize, Ordering, thread};
@@ -959,4 +959,46 @@ fn test_gang_dynamic_claims_with_a_dead_worker_backstop_complete_then_report() {
             Err(EngineError::WorkerDied)
         );
     });
+}
+
+/// The fields written in the step loop sit on distinct 128-byte lines
+/// (#816): no two of them share a line, and none shares one with the
+/// read-mostly rest.
+#[cfg(not(loom))]
+#[test]
+fn test_gang_shared_hot_fields_do_not_share_cache_lines() {
+    use core::mem::{align_of, offset_of};
+    assert_eq!(align_of::<Shared>(), 128);
+    let hot = [
+        offset_of!(Shared, published),
+        offset_of!(Shared, word),
+        offset_of!(Shared, parked),
+        offset_of!(Shared, even),
+        offset_of!(Shared, odd),
+        offset_of!(Shared, fp_resets),
+    ];
+    let line = |offset: usize| offset / 128;
+    for (i, a) in hot.iter().enumerate() {
+        assert_eq!(a % 128, 0, "hot field {i} is not line-aligned");
+        for b in &hot[i + 1..] {
+            assert_ne!(line(*a), line(*b), "two hot fields share a line");
+        }
+    }
+    let cold = [
+        offset_of!(Shared, shutdown),
+        offset_of!(Shared, ready),
+        offset_of!(Shared, creator),
+        offset_of!(Shared, backend),
+    ];
+    for c in cold {
+        assert!(
+            hot.iter().all(|h| line(*h) != line(c)),
+            "a cold field shares a hot line"
+        );
+    }
+    // Within a slot, the job pointer is apart from the completion counters.
+    assert_ne!(
+        offset_of!(JobSlot, job) / 128,
+        offset_of!(JobSlot, pending) / 128
+    );
 }

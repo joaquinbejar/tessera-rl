@@ -180,6 +180,7 @@ the API is not stable, and any 0.x release may break it.
 
 ### Changed
 
+- The worker gang's step-loop atomics sit on separate 128-byte cache lines, and a Sync `run` on the native wait backend no longer takes `thread::current()` or has every worker clone it (#816). Work assignment and results are unchanged.
 - The `wheels` workflow's preflight runs on the xaskar runner instead of m4 (#787): every leg waits on its commit and time outputs, so a stopped m4 runner held the whole run (46167070408). macOS still builds on m4.
 - The `wheels` workflow's preflight no longer refuses while other runs of the repository are active or queued (#787, the owner's decision): it lists them in the log and never fails, and the jobs queue on their runners.
 - The aarch64 Linux wheels (manylinux_2_28 and musllinux_1_2) are built with the `wheel` profile, W1 (fat LTO, one codegen unit), as the x86-64 Linux wheel is (#770); each job also builds W0 and compares the two, so its timeout is 60 minutes, sized from the first runs (14.1 to 19.0 minutes). macOS stays on the release profile.

@@ -111,5 +111,41 @@ fn bench_watch(c: &mut Criterion) {
     }
 }
 
-criterion_group!(benches, bench, bench_watch);
+/// The gang's step-loop overhead by worker count (#816): 1, 4 and every
+/// available core, each backend with the default spin budget, on a pool
+/// small enough per worker that the job protocol, not the kernel,
+/// dominates.
+fn bench_workers(c: &mut Criterion) {
+    const SIZE: u32 = 4096;
+    let all = std::thread::available_parallelism().map_or(1, NonZeroUsize::get);
+    let mut counts = vec![1, 4, all];
+    counts.dedup();
+    let actions = vec![1i32; usize::try_from(SIZE).unwrap() * 2];
+    let mut group = c.benchmark_group(format!("sync_workers_{SIZE}"));
+    for (backend, label) in [(WaitBackend::Park, "park"), (WaitBackend::Native, "native")] {
+        for &count in &counts {
+            let sync = SyncOptions {
+                wait: backend,
+                ..SyncOptions::new(NonZeroUsize::new(count).unwrap())
+            };
+            let mut p = sized_pool(SIZE, Some(sync));
+            group.bench_function(format!("{label}_w{count}"), |b| {
+                b.iter(|| {
+                    if p.step(ActionInput {
+                        discrete: &actions,
+                        continuous: &[],
+                    })
+                    .is_err()
+                    {
+                        p.reset_all(Reseed::Keep).unwrap();
+                    }
+                    black_box(p.outputs().unwrap().rewards());
+                });
+            });
+        }
+    }
+    group.finish();
+}
+
+criterion_group!(benches, bench, bench_watch, bench_workers);
 criterion_main!(benches);

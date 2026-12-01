@@ -268,9 +268,36 @@ enum Backend {
     Mock,
 }
 
-/// One of the two job slots.
+/// A value on its own cache lines (#816). 128 bytes covers the 64-byte
+/// lines of x86-64 and the 128-byte lines (or adjacent-line prefetch
+/// pairs) of Apple Silicon and recent x86-64, so a field written by one
+/// thread does not invalidate a line another thread reads. Layout only:
+/// it changes no ordering or access.
+#[repr(align(128))]
+#[derive(Debug)]
+struct Padded<T>(T);
+
+impl<T> Padded<T> {
+    #[must_use]
+    #[inline]
+    const fn new(value: T) -> Self {
+        Self(value)
+    }
+}
+
+impl<T> core::ops::Deref for Padded<T> {
+    type Target = T;
+    #[inline]
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+/// One of the two job slots. The job pointer, written by the submitter and
+/// read by every worker, sits apart from the completion counters every
+/// worker writes.
 struct JobSlot {
-    job: AtomicPtr<Job>,
+    job: Padded<AtomicPtr<Job>>,
     pending: AtomicU32,
     /// Waiters parked on `pending`.
     waiters: AtomicU32,
@@ -280,7 +307,7 @@ struct JobSlot {
 impl JobSlot {
     fn new() -> Self {
         Self {
-            job: AtomicPtr::new(core::ptr::null_mut()),
+            job: Padded::new(AtomicPtr::new(core::ptr::null_mut())),
             pending: AtomicU32::new(0),
             waiters: AtomicU32::new(0),
             panicked: AtomicBool::new(false),
@@ -288,20 +315,22 @@ impl JobSlot {
     }
 }
 
+/// The fields written in the step loop each sit on their own cache lines
+/// ([`Padded`]); the read-mostly rest share the remaining lines.
 struct Shared {
-    published: AtomicU64,
+    published: Padded<AtomicU64>,
     /// The wake word workers block on; only its change matters.
-    word: AtomicU32,
+    word: Padded<AtomicU32>,
     /// Workers parked on `word`.
-    parked: AtomicU32,
-    even: JobSlot,
-    odd: JobSlot,
+    parked: Padded<AtomicU32>,
+    even: Padded<JobSlot>,
+    odd: Padded<JobSlot>,
     shutdown: AtomicBool,
     poisoned: AtomicBool,
     dead: AtomicBool,
     ready: AtomicU32,
     failed: AtomicUsize,
-    fp_resets: AtomicU64,
+    fp_resets: Padded<AtomicU64>,
     creator: thread::Thread,
     spin: u32,
     /// The workers' adaptive cap (ADR-0074), `None` for the fixed policy.
@@ -392,7 +421,7 @@ impl Shared {
 
     /// The slot of sequence `seq`.
     fn slot(&self, seq: u64) -> &JobSlot {
-        if is_odd(seq) { &self.odd } else { &self.even }
+        if is_odd(seq) { &*self.odd } else { &*self.even }
     }
 
     /// Waits until `done(word)` holds: a bounded spin, then blocking. Used
@@ -558,17 +587,17 @@ impl Gang {
             reason: "more than u32::MAX workers",
         })?;
         let shared = Arc::new(Shared {
-            published: AtomicU64::new(0),
-            word: AtomicU32::new(0),
-            parked: AtomicU32::new(0),
-            even: JobSlot::new(),
-            odd: JobSlot::new(),
+            published: Padded::new(AtomicU64::new(0)),
+            word: Padded::new(AtomicU32::new(0)),
+            parked: Padded::new(AtomicU32::new(0)),
+            even: Padded::new(JobSlot::new()),
+            odd: Padded::new(JobSlot::new()),
             shutdown: AtomicBool::new(false),
             poisoned: AtomicBool::new(false),
             dead: AtomicBool::new(false),
             ready: AtomicU32::new(0),
             failed: AtomicUsize::new(usize::MAX),
-            fp_resets: AtomicU64::new(0),
+            fp_resets: Padded::new(AtomicU64::new(0)),
             creator: thread::current(),
             spin: options.spin,
             adaptive_cap_ns: options.adaptive_cap_ns,
@@ -683,7 +712,12 @@ impl Gang {
                 in_flight: self.in_flight(),
             });
         }
-        let job = Job::new(f, Some(thread::current()));
+        // Only the park backend wakes a thread; the others wake by
+        // address, and a job without a waker spares the per-run
+        // `thread::current()` and every worker's clone of it (#816). The
+        // waiter's `poll` flag only changes the park backend's block.
+        let waker = matches!(self.shared.backend, Backend::Park).then(thread::current);
+        let job = Job::new(f, waker);
         // SAFETY: `job` and `f` live on this stack until `wait` below
         // returns, which happens only after every worker has decremented
         // the slot's `pending`; nothing between the two calls can panic.
