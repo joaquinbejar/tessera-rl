@@ -270,7 +270,7 @@ fn test_mixed_dict_pool_with_masks_lays_out_the_discrete_heads_only() {
         })
         .collect();
     assert_eq!(shapes, [(0, 3), (3, 2), (5, 2)]);
-    assert!(pool.mask_head_shape(DH).is_none());
+    assert_eq!(pool.mask_head_shape(DH), None);
     let out = pool.reset_all(Reseed::Keep).unwrap();
     assert_eq!(out.masks().len(), N * A * (DH + 2 * 2));
 }

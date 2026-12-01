@@ -147,7 +147,7 @@ mod tests {
         assert_eq!((single.choices, single.nvec), (5, vec![5]));
         let multi = heads(&Space::MultiDiscrete { nvec: vec![3, 5] });
         assert_eq!((multi.choices, multi.nvec), (0, vec![3, 5]));
-        assert!(multi.continuous.is_empty());
+        assert_eq!(multi.continuous, Vec::new());
     }
 
     #[test]
@@ -162,7 +162,7 @@ mod tests {
         let h = heads(&float(vec![1], vec![-1.0], vec![1.0]));
         assert_eq!((h.choices, h.bounds), (0, Some((-1.0, 1.0))));
         assert_eq!(h.continuous, vec![(-1.0, 1.0)]);
-        assert!(h.nvec.is_empty());
+        assert_eq!(h.nvec, Vec::<u32>::new());
     }
 
     #[test]
