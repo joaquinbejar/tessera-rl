@@ -7,6 +7,7 @@
 
 use core::num::NonZeroU32;
 
+use tessera_rl_core::RecordLayout;
 use tessera_rl_engine::{ActionInput, AutoReset, EnvPool, Masked, PoolOptions, Record, Reseed};
 use tessera_rl_games::{Connect4, Connect4Config};
 use tessera_rl_num::identity::Seed;

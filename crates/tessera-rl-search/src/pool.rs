@@ -224,6 +224,20 @@ pub struct SearchPool<E: Environment, M: MaskProvider<E>> {
     pub(crate) stacks: crate::stacks::Stacks,
 }
 
+/// The joint's mask offsets must be the scratch pool's (SPEC 11.3).
+fn check_mask_offsets<E: Environment, M: MaskProvider<E>>(
+    scratch: &EnvPool<E, M>,
+    joint: &JointHeads,
+    heads: usize,
+) -> Result<(), SearchError> {
+    if M::ENABLED
+        && (0..heads).any(|h| scratch.mask_head_shape(h).map(|m| m.offset) != joint.mask_offset(h))
+    {
+        return Err(SearchError::UnsupportedActions);
+    }
+    Ok(())
+}
+
 fn options_error(option: &'static str, reason: &'static str) -> SearchError {
     SearchError::Options { option, reason }
 }
@@ -363,13 +377,7 @@ where
         };
         let mut scratch = build(cfg, pool_options)?;
         refuse_privileged(&scratch)?;
-        // The joint's mask offsets are the scratch pool's (SPEC 11.3).
-        if M::ENABLED
-            && (0..heads)
-                .any(|h| scratch.mask_head_shape(h).map(|m| m.offset) != joint.mask_offset(h))
-        {
-            return Err(SearchError::UnsupportedActions);
-        }
+        check_mask_offsets(&scratch, &joint, heads)?;
         // The scratch pool never learns statistics (ADR-0078 item 7.2).
         scratch.freeze_normalization(true);
         let stack = scratch.transform_state_bytes();
