@@ -83,7 +83,7 @@ fn bench(c: &mut Criterion) {
         m.pool_mut().set_root(&start).unwrap();
         // Warm-up: about twice the capacity in new nodes (up to 256 per
         // call), so the pool has filled and is evicting.
-        for _ in 0..2 * capacity / 256 + 1 {
+        for _ in 0..=(2 * capacity / 256) {
             m.run(&mut Uniform).unwrap();
         }
         group.bench_function(format!("puct_256_full_oldest_{capacity}"), |b| {
