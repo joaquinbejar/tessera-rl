@@ -156,7 +156,8 @@ fn test_evict_plan_many_leaf_victims_matches_scan() {
     // 1 + 7 + 49 = 57 live nodes, 7 free slots.
     assert_eq!(live(&s).len(), 57);
     s.planned.clear();
-    // need 8 takes 1 victim (the scan alone), 9 takes 2, then more (heap).
+    // need 8 takes 1 victim and 9 takes 2 (both by scan); 10 and more use
+    // the heap from the third victim on.
     for need in 8..=30 {
         let by_scan = s.plan_evictions_by_scan(need);
         let (scan_roots, scan_doomed) = (s.evict_roots.clone(), s.doomed.clone());

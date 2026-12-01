@@ -9,10 +9,11 @@
 //! protected node, because protection climbs to every ancestor. Planning
 //! only marks scratch flags; the tree changes at the commit.
 //!
-//! The first victim is found by one scan. Evicting it frees its whole
-//! subtree, which is usually enough. Only when a plan needs more victims
-//! are they drawn from a min-heap of `(alloc, slot)` over the remaining
-//! candidates (built once, O(capacity)), popped in order and skipping
+//! The first two victims are found by one scan each. Evicting a victim
+//! frees its whole subtree, which is usually enough. Only when a plan
+//! needs a third victim are the rest drawn from a min-heap of
+//! `(alloc, slot)` over the remaining candidates (built once,
+//! O(capacity)), popped in order and skipping
 //! nodes doomed by an earlier victim's subtree: O(capacity + victims x
 //! log capacity) for such a plan instead of one full scan per victim
 //! (#823). The order is the scan's: the lowest `alloc`, ties to the lowest
@@ -45,6 +46,25 @@ where
     /// [`SearchError::CapacityExceeded`] in strict mode, or
     /// [`SearchError::Exhausted`] when too few nodes are evictable.
     pub(crate) fn plan_evictions(&mut self, need: usize) -> Result<(), SearchError> {
+        let result = self.plan_evictions_inner(need);
+        self.record_victims();
+        result
+    }
+
+    /// Test only: counts the plan in `victim_hist` by its victims (#823).
+    #[cfg(test)]
+    fn record_victims(&mut self) {
+        if let Some(bin) = self.victim_hist.get_mut(self.evict_roots.len().min(3)) {
+            *bin += 1;
+        }
+    }
+
+    #[cfg(not(test))]
+    #[inline]
+    #[expect(clippy::unused_self, reason = "the test build's counter; a no-op here")]
+    const fn record_victims(&self) {}
+
+    fn plan_evictions_inner(&mut self, need: usize) -> Result<(), SearchError> {
         self.evict_roots.clear();
         let available = self.free.len();
         if available >= need {
@@ -75,6 +95,17 @@ where
         };
         let mut freed = available + self.doom_subtree(first);
         self.evict_roots.push(first);
+        if freed >= need {
+            return Ok(());
+        }
+        // A second victim by one more scan as well: building the heap over
+        // every candidate costs more than a scan, so it pays only from the
+        // third victim on.
+        let Some(second) = self.oldest_evictable() else {
+            return Err(SearchError::Exhausted);
+        };
+        freed += self.doom_subtree(second);
+        self.evict_roots.push(second);
         if freed >= need {
             return Ok(());
         }
