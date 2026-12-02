@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use tessera_rl_engine::{ActionInput, EngineError};
 
+use crate::action_heads::ActionNode;
 use crate::batched::{AsyncOps, BatchOutputs};
 use crate::env::{BindError, Bound, Owned, PoolArgs, PoolOps, ResetSeed, TagFields};
 use crate::errors::{Kind, error, to_py};
@@ -357,6 +358,23 @@ pub(crate) fn make_multi_probe(g: Gil, kwargs: Option<Ref<'_>>) -> CResult<Inner
     let args = pool_args(g, &kw, 100)?;
     let ops = g
         .detach(|| crate::env::multi_probe(&args))
+        .map_err(|e| to_py(g, e))?;
+    Ok(Inner::new(ops, borrowed))
+}
+
+/// `_make_action_echo_probe(**kwargs)` (test hooks only, #820): every action
+/// head kind; `space` 0 (an `f32` box of 3), 1 (a mixed `Dict`), 2 (a
+/// mixed `Tuple`) or 3 (an `f32` box of 1), `agents` 1 or 2.
+#[cfg(feature = "test-hooks")]
+pub(crate) fn make_action_echo_probe(g: Gil, kwargs: Option<Ref<'_>>) -> CResult<Inner> {
+    let kw = Kwargs::parse(g, kwargs)?;
+    kw.check(g, &[&POOL_KEYS, &["outputs", "space", "agents"]])?;
+    let borrowed = borrowed(g, &kw)?;
+    let args = pool_args(g, &kw, 100)?;
+    let space = kw.u32(g, "space")?.unwrap_or(0);
+    let agents = kw.u32(g, "agents")?.unwrap_or(2);
+    let ops = g
+        .detach(|| crate::env::action_echo_probe(&args, space, agents))
         .map_err(|e| to_py(g, e))?;
     Ok(Inner::new(ops, borrowed))
 }
@@ -891,6 +909,42 @@ fn leaf_list<'py>(g: Gil<'py>, leaves: &[crate::env::Leaf]) -> CResult<Mine<'py>
     )
 }
 
+/// One node of the action space as `layout()["action_tree"]` gives it
+/// (#820): `("discrete", n)`, `("multi_discrete", nvec)`,
+/// `("multi_binary", shape)`, `("box", shape, low, high)`,
+/// `("dict", [(key, node), ...])` or `("tuple", [node, ...])`.
+fn action_tree<'py>(g: Gil<'py>, node: &ActionNode) -> CResult<Mine<'py>> {
+    let ints = |v: &[u32]| list_of(g, v.iter().map(|&n| capi::int_u64(g, n.into())));
+    let floats = |v: &[f64]| list_of(g, v.iter().map(|&x| capi::float(g, x)));
+    let items = match node {
+        ActionNode::Discrete(n) => {
+            vec![capi::string(g, "discrete")?, capi::int_u64(g, (*n).into())?]
+        }
+        ActionNode::MultiDiscrete(nvec) => vec![capi::string(g, "multi_discrete")?, ints(nvec)?],
+        ActionNode::MultiBinary(shape) => vec![capi::string(g, "multi_binary")?, ints(shape)?],
+        ActionNode::Box { shape, low, high } => vec![
+            capi::string(g, "box")?,
+            ints(shape)?,
+            floats(low)?,
+            floats(high)?,
+        ],
+        ActionNode::Dict(entries) => vec![
+            capi::string(g, "dict")?,
+            list_of(
+                g,
+                entries.iter().map(|(key, inner)| {
+                    capi::tuple(g, vec![capi::string(g, key)?, action_tree(g, inner)?])
+                }),
+            )?,
+        ],
+        ActionNode::Tuple(inners) => vec![
+            capi::string(g, "tuple")?,
+            list_of(g, inners.iter().map(|inner| action_tree(g, inner)))?,
+        ],
+    };
+    capi::tuple(g, items)
+}
+
 /// `layout()`: the shapes and dtypes the Python layer needs.
 pub(crate) fn layout<'py>(g: Gil<'py>, inner: &Inner) -> CResult<Mine<'py>> {
     inner.with(g, |ops| {
@@ -912,6 +966,16 @@ pub(crate) fn layout<'py>(g: Gil<'py>, inner: &Inner) -> CResult<Mine<'py>> {
             None => capi::none(g),
         };
         capi::dict_set(g, &d, c"action_bounds", &bounds)?;
+        // #820: every continuous head's bounds, and the space for the
+        // adapters.
+        let continuous = list_of(
+            g,
+            l.action_continuous.iter().map(|&(low, high)| {
+                capi::tuple(g, vec![capi::float(g, low)?, capi::float(g, high)?])
+            }),
+        )?;
+        capi::dict_set(g, &d, c"action_continuous", &continuous)?;
+        capi::dict_set(g, &d, c"action_tree", &action_tree(g, &l.action_tree)?)?;
         capi::dict_set(g, &d, c"mask_len", &int(g, l.mask_len)?)?;
         let heads = list_of(
             g,
@@ -1099,37 +1163,100 @@ enum Views {
 }
 
 /// Little-endian int32 actions, from exact `bytes`, or (`Views::Allowed`,
-/// discrete head) from an exact `memoryview` of C-contiguous native int32,
-/// copied by CPython and validated on the copy (#152 E2: the Python layer
-/// passes an `<i4` array's view without a copy of its own).
+/// discrete heads only) from an exact `memoryview` of C-contiguous native
+/// int32, copied by CPython and validated on the copy (#152 E2: the Python
+/// layer passes an `<i4` array's view without a copy of its own).
+/// Continuous heads only: little-endian float32 `bytes`. Discrete and
+/// continuous heads (#820): an exact tuple of two exact `bytes`, the int32
+/// discrete values `[N, A, discrete heads]` then the float32 continuous
+/// values `[N, A, continuous heads]`.
 fn actions_of(g: Gil, inner: &Inner, actions: Ref<'_>, views: Views) -> CResult<Wire> {
-    let continuous = inner.with(g, |ops| Ok(ops.layout().action_bounds.is_some()))?;
+    let (discrete, continuous) = inner.with(g, |ops| {
+        let l = ops.layout();
+        Ok((!l.action_nvec.is_empty(), !l.action_continuous.is_empty()))
+    })?;
+    if discrete && continuous {
+        return mixed_of(g, actions);
+    }
     if views == Views::Allowed && !continuous && capi::is_memoryview(actions) {
         return capi::memoryview_int32(g, actions, "actions")?
             .map(Wire::Discrete)
             .map_err(|m| error(g, Kind::Action, m.to_owned()));
     }
     let raw = capi::bytes_of(g, actions, "actions")?;
-    if raw.len() % 4 != 0 {
-        let what = if continuous { "float32" } else { "int32" };
+    Ok(if continuous {
+        Wire::Continuous(float32_of(g, raw)?)
+    } else {
+        Wire::Discrete(int32_of(g, raw)?)
+    })
+}
+
+/// Whose actions the mixed refusals name; each message also names the
+/// accepted form, so a later change may accept more item types inside the
+/// same tuple.
+const MIXED: &str = "the actions of a mixed action space";
+
+/// The two buffers of a mixed action space (#820): an exact tuple of two
+/// exact `bytes`. Another type is a `TypeError`, as for any action buffer;
+/// another item count is an `ActionError`.
+fn mixed_of(g: Gil, actions: Ref<'_>) -> CResult<Wire> {
+    let items = capi::tuple_items(g, actions, MIXED)?;
+    let [discrete, continuous] = items.as_slice() else {
+        return Err(error(
+            g,
+            Kind::Action,
+            format!(
+                "{MIXED} are a tuple (int32 bytes, float32 bytes) of 2 items, not {}",
+                items.len()
+            ),
+        ));
+    };
+    let discrete = int32_of(
+        g,
+        capi::bytes_of(g, *discrete, "the discrete actions (item 0)")?,
+    )?;
+    let continuous = float32_of(
+        g,
+        capi::bytes_of(g, *continuous, "the continuous actions (item 1)")?,
+    )?;
+    Ok(Wire::Mixed(discrete, continuous))
+}
+
+/// Little-endian int32 values; a length that is not a whole number of
+/// values is an `ActionError`.
+fn int32_of(g: Gil, raw: &[u8]) -> CResult<Vec<i32>> {
+    Ok(words(g, raw, "int32")?
+        .iter()
+        .map(|c| i32::from_le_bytes(*c))
+        .collect())
+}
+
+/// Little-endian float32 values, as [`int32_of`].
+fn float32_of(g: Gil, raw: &[u8]) -> CResult<Vec<f32>> {
+    Ok(words(g, raw, "float32")?
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
+        .collect())
+}
+
+fn words<'a>(g: Gil, raw: &'a [u8], what: &str) -> CResult<&'a [[u8; 4]]> {
+    let (words, rest) = raw.as_chunks::<4>();
+    if !rest.is_empty() {
         return Err(error(
             g,
             Kind::Action,
             format!("actions must be {what} values"),
         ));
     }
-    let words = raw.as_chunks::<4>().0.iter();
-    Ok(if continuous {
-        Wire::Continuous(words.map(|c| f32::from_le_bytes(*c)).collect())
-    } else {
-        Wire::Discrete(words.map(|c| i32::from_le_bytes(*c)).collect())
-    })
+    Ok(words)
 }
 
-/// One call's decoded actions, typed by the pool's action head.
+/// One call's decoded actions, typed by the pool's action heads.
 enum Wire {
     Discrete(Vec<i32>),
     Continuous(Vec<f32>),
+    /// Discrete and continuous heads (#820).
+    Mixed(Vec<i32>, Vec<f32>),
 }
 
 impl Wire {
@@ -1141,6 +1268,10 @@ impl Wire {
             },
             Self::Continuous(continuous) => ActionInput {
                 discrete: &[],
+                continuous,
+            },
+            Self::Mixed(discrete, continuous) => ActionInput {
+                discrete,
                 continuous,
             },
         }
@@ -1210,7 +1341,7 @@ fn half_output<'py>(
 }
 
 /// `send(half, actions: bytes, delivered)`: starts the next step of `half`;
-/// `actions` are little-endian int32 (float32 for a continuous head), one per agent row of the half.
+/// `actions` are as `step`'s (int32, float32, or both as a tuple), one row per agent row of the half.
 /// `delivered` is the last `seq` the caller holds.
 pub(crate) fn send<'py>(g: Gil<'py>, inner: &Inner, args: Ref<'_>) -> CResult<Mine<'py>> {
     let a: [Ref<'_>; 3] = exactly(g, args, "send")?;
@@ -1358,8 +1489,8 @@ pub(crate) fn recv<'py>(g: Gil<'py>, inner: &Inner, args: Ref<'_>) -> CResult<Mi
     }
 }
 
-/// `step(actions: bytes)`: one step; `actions` are little-endian int32,
-/// one per agent row. Returns the outputs of this step, captured in the same
+/// `step(actions)`: one step; `actions` as [`actions_of`] reads them, one
+/// row per agent row. Returns the outputs of this step, captured in the same
 /// admitted section, so no other call can interleave between the mutation
 /// and the copy.
 ///
