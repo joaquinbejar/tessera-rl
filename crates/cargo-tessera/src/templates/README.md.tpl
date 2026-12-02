@@ -24,12 +24,23 @@ The Tessera crates come from a local checkout, by path (`--tessera-path`).
 Before publishing, depend on a released version instead.
 {{/path_deps}}
 {{^path_deps}}
+{{#caret}}
+The Tessera crates are required as `"{{tessera_req}}"`, a caret on the
+version of the `cargo-tessera` that scaffolded this crate, and the wheel
+requires `tessera-rl` the same way (`~={{tessera_req}}`). The host environment
+Rust API is excluded from the 1.x stability promise (ADR-0094 item 3), so a
+minor release may change it (host protocols 1 and 2, which the wheel speaks,
+are stable): read the CHANGELOG, keep every `tessera-rl*` dependency on the
+same version, and run `cargo tessera check` after `cargo update`.
+{{/caret}}
+{{^caret}}
 The Tessera crates are pinned to exactly `={{tool_version}}`, the version
 of the `cargo-tessera` that scaffolded this crate. The host environment Rust
 API is excluded from the 1.x stability promise (ADR-0094 item 3) and a minor
 release may change it (host protocols 1 and 2, which the wheel speaks, are
 stable), so move every `tessera-rl*` dependency to a new version together, and
 run `cargo tessera check` after.
+{{/caret}}
 {{/path_deps}}
 
 ## Checks
