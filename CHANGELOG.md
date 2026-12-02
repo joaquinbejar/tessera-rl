@@ -238,6 +238,7 @@ the API is not stable, and any 0.x release may break it.
 
 ### Fixed
 
+- pin-project-lite 0.2.17 (through `tracing`) is yanked upstream for a soundness fix in its macro checks, which made `cargo deny` fail; every lock that pinned it (the root, `examples/host_orderbook`, `fuzz` and the five study crates; and `integrations/burn`, which pinned 0.2.18, also yanked) now locks 0.2.19, with no other change (#864).
 - `integrations/burn/Cargo.lock` lists the `tessera-rl-simd` dependency of `tessera-rl-core` and `tessera-rl-engine` (added in #679), so the burn-check job resolves with `--locked` again; no locked version changes.
 - The nightly Miri job finishes again (#854). Since 2026-11-25 it had run into its 6 h limit in `tessera-rl-core`, before reaching the engine, pyffi, simd and classic steps. The cause was tests added on 2026-11-24 that are slow under Miri:
   - the 16 MiB asset input test (hours), now ignored under Miri with its reason; it runs natively;
