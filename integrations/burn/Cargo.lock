@@ -5616,6 +5616,7 @@ version = "0.3.0"
 dependencies = [
  "inventory",
  "tessera-rl-num",
+ "tessera-rl-simd",
  "thiserror 2.0.21",
  "tracing",
  "xxhash-rust",
@@ -5629,6 +5630,7 @@ dependencies = [
  "libc",
  "tessera-rl-core",
  "tessera-rl-num",
+ "tessera-rl-simd",
  "thiserror 2.0.21",
  "tracing",
  "windows-sys 0.61.2",
