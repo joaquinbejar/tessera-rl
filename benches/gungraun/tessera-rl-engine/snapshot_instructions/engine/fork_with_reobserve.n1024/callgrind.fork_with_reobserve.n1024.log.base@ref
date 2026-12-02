@@ -1,27 +1,27 @@
-==5963== Callgrind, a call-graph generating cache profiler
-==5963== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
-==5963== Using Valgrind-3.24.0 and LibVEX; rerun with -h for copyright info
-==5963== Command: /__w/tessera-rl/tessera-rl/target/bench-gate/deps/snapshot_instructions-ea9fadd959f1a97f --gungraun-run d:d:000000 00000 00003 00000
-==5963== Parent PID: 5957
-==5963== 
---5963-- warning: L3 cache found, using its data for the LL simulation.
-==5963== For interactive control, run 'callgrind_control -h'.
-==5963== 
-==5963== Events    : Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
-==5963== Collected : 1141441 216415 234898 90 1731 2802 87 1
-==5963== 
-==5963== I   refs:      1,141,441
-==5963== I1  misses:           90
-==5963== LLi misses:           87
-==5963== I1  miss rate:      0.01%
-==5963== LLi miss rate:      0.01%
-==5963== 
-==5963== D   refs:        451,313  (216,415 rd + 234,898 wr)
-==5963== D1  misses:        4,533  (  1,731 rd +   2,802 wr)
-==5963== LLd misses:            1  (      1 rd +       0 wr)
-==5963== D1  miss rate:       1.0% (    0.8%   +     1.2%  )
-==5963== LLd miss rate:       0.0% (    0.0%   +     0.0%  )
-==5963== 
-==5963== LL refs:           4,623  (  1,821 rd +   2,802 wr)
-==5963== LL misses:            88  (     88 rd +       0 wr)
-==5963== LL miss rate:        0.0% (    0.0%   +     0.0%  )
+==5944== Callgrind, a call-graph generating cache profiler
+==5944== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==5944== Using Valgrind-3.24.0 and LibVEX; rerun with -h for copyright info
+==5944== Command: /__w/tessera-rl/tessera-rl/target/bench-gate/build/tessera-rl-engine/4296bd21b7735adf/out/snapshot_instructions-4296bd21b7735adf --gungraun-run d:d:000000 00000 00003 00000
+==5944== Parent PID: 5938
+==5944== 
+--5944-- warning: L3 cache found, using its data for the LL simulation.
+==5944== For interactive control, run 'callgrind_control -h'.
+==5944== 
+==5944== Events    : Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+==5944== Collected : 1141438 216414 234897 93 1747 2866 90 1
+==5944== 
+==5944== I   refs:      1,141,438
+==5944== I1  misses:           93
+==5944== LLi misses:           90
+==5944== I1  miss rate:      0.01%
+==5944== LLi miss rate:      0.01%
+==5944== 
+==5944== D   refs:        451,311  (216,414 rd + 234,897 wr)
+==5944== D1  misses:        4,613  (  1,747 rd +   2,866 wr)
+==5944== LLd misses:            1  (      1 rd +       0 wr)
+==5944== D1  miss rate:       1.0% (    0.8%   +     1.2%  )
+==5944== LLd miss rate:       0.0% (    0.0%   +     0.0%  )
+==5944== 
+==5944== LL refs:           4,706  (  1,840 rd +   2,866 wr)
+==5944== LL misses:            91  (     91 rd +       0 wr)
+==5944== LL miss rate:        0.0% (    0.0%   +     0.0%  )

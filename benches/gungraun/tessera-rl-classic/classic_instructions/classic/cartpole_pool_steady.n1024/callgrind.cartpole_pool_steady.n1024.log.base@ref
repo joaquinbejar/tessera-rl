@@ -1,27 +1,27 @@
-==5947== Callgrind, a call-graph generating cache profiler
-==5947== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
-==5947== Using Valgrind-3.24.0 and LibVEX; rerun with -h for copyright info
-==5947== Command: /__w/tessera-rl/tessera-rl/target/bench-gate/deps/classic_instructions-a6a476224cfbe1dc --gungraun-run d:d:000000 00000 00002 00000
-==5947== Parent PID: 5942
-==5947== 
---5947-- warning: L3 cache found, using its data for the LL simulation.
-==5947== For interactive control, run 'callgrind_control -h'.
-==5947== 
-==5947== Events    : Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
-==5947== Collected : 38470997 9949109 10327300 1369 225385 92328 6 0 21
-==5947== 
-==5947== I   refs:      38,470,997
-==5947== I1  misses:         1,369
-==5947== LLi misses:             6
-==5947== I1  miss rate:       0.00%
-==5947== LLi miss rate:       0.00%
-==5947== 
-==5947== D   refs:      20,276,409  (9,949,109 rd + 10,327,300 wr)
-==5947== D1  misses:       317,713  (  225,385 rd +     92,328 wr)
-==5947== LLd misses:            21  (        0 rd +         21 wr)
-==5947== D1  miss rate:        1.6% (      2.3%   +        0.9%  )
-==5947== LLd miss rate:        0.0% (      0.0%   +        0.0%  )
-==5947== 
-==5947== LL refs:          319,082  (  226,754 rd +     92,328 wr)
-==5947== LL misses:             27  (        6 rd +         21 wr)
-==5947== LL miss rate:         0.0% (      0.0%   +        0.0%  )
+==5928== Callgrind, a call-graph generating cache profiler
+==5928== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==5928== Using Valgrind-3.24.0 and LibVEX; rerun with -h for copyright info
+==5928== Command: /__w/tessera-rl/tessera-rl/target/bench-gate/build/tessera-rl-classic/9562ebeb979bd9a1/out/classic_instructions-9562ebeb979bd9a1 --gungraun-run d:d:000000 00000 00002 00000
+==5928== Parent PID: 5923
+==5928== 
+--5928-- warning: L3 cache found, using its data for the LL simulation.
+==5928== For interactive control, run 'callgrind_control -h'.
+==5928== 
+==5928== Events    : Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+==5928== Collected : 38470997 9949109 10327300 1062 225297 92356 6 0 22
+==5928== 
+==5928== I   refs:      38,470,997
+==5928== I1  misses:         1,062
+==5928== LLi misses:             6
+==5928== I1  miss rate:       0.00%
+==5928== LLi miss rate:       0.00%
+==5928== 
+==5928== D   refs:      20,276,409  (9,949,109 rd + 10,327,300 wr)
+==5928== D1  misses:       317,653  (  225,297 rd +     92,356 wr)
+==5928== LLd misses:            22  (        0 rd +         22 wr)
+==5928== D1  miss rate:        1.6% (      2.3%   +        0.9%  )
+==5928== LLd miss rate:        0.0% (      0.0%   +        0.0%  )
+==5928== 
+==5928== LL refs:          318,715  (  226,359 rd +     92,356 wr)
+==5928== LL misses:             28  (        6 rd +         22 wr)
+==5928== LL miss rate:         0.0% (      0.0%   +        0.0%  )
