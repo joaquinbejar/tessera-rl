@@ -55,7 +55,9 @@ impl<E: Environment> Evaluator<E> for Uniform {
         priors: &mut [f64],
         values: &mut [f64],
     ) -> Result<(), EvaluatorError> {
-        priors.fill(1.0);
+        // Priors must sum to 1 over all actions of each leaf.
+        let per_leaf = priors.len() / values.len().max(1);
+        priors.fill(1.0 / f64::from(u32::try_from(per_leaf).unwrap()));
         values.fill(0.0);
         Ok(())
     }
@@ -157,8 +159,8 @@ fn puct(simulations: u32) -> PuctConfig {
     c
 }
 
-fn bench(c: &mut Criterion) {
-    let mut group = c.benchmark_group("arena");
+fn bench(crit: &mut Criterion) {
+    let mut group = crit.benchmark_group("arena");
     // B2: J = 362, 200 and 50 legal.
     for legal in [200u16, 50] {
         let cfg = lattice_cfg(legal, legal);
@@ -170,82 +172,82 @@ fn bench(c: &mut Criterion) {
             max_nodes::<Lattice, Masked>(362, &size, GIB4),
         );
         let start = game!(Lattice, cfg.clone()).snapshot(0).unwrap();
-        let o = options(4_096, 8, Eviction::Strict, GIB4);
-        let pool = SearchPool::new(cfg, o, &start, EnvPool::with_masks).unwrap();
-        let mut m = Mcts::new(pool, puct(256)).unwrap();
-        group.bench_function(case, |b| {
-            b.iter(|| {
-                m.pool_mut().set_root(&start).unwrap();
-                m.run(&mut Uniform).unwrap();
-                black_box(m.select_action(0.0).unwrap());
+        let opts = options(4_096, 8, Eviction::Strict, GIB4);
+        let pool = SearchPool::new(cfg, opts, &start, EnvPool::with_masks).unwrap();
+        let mut mcts = Mcts::new(pool, puct(256)).unwrap();
+        group.bench_function(case, |bencher| {
+            bencher.iter(|| {
+                mcts.pool_mut().set_root(&start).unwrap();
+                mcts.run(&mut Uniform).unwrap();
+                black_box(mcts.select_action(0.0).unwrap());
             });
         });
     }
     // B3: J = 4096, 40 and 400 legal joints, budget 4 GiB.
-    for (legal, n) in [([2u8, 4, 5], 40), ([5, 8, 10], 400)] {
+    for (legal, joints) in [([2u8, 4, 5], 40), ([5, 8, 10], 400)] {
         let cfg = heads_cfg(legal);
-        let case = format!("heads_4096_l{n}");
-        let o = options(4_096, 8, Eviction::Strict, GIB4);
+        let case = format!("heads_4096_l{joints}");
+        let opts = options(4_096, 8, Eviction::Strict, GIB4);
         size_line(
             &case,
-            pool_bytes::<Heads, Masked>(4_096, JOINTS, &o),
-            max_nodes::<Heads, Masked>(JOINTS, &o, GIB4),
+            pool_bytes::<Heads, Masked>(4_096, JOINTS, &opts),
+            max_nodes::<Heads, Masked>(JOINTS, &opts, GIB4),
         );
         let start = game!(Heads, cfg.clone()).snapshot(0).unwrap();
-        let pool = SearchPool::new(cfg, o, &start, EnvPool::with_masks).unwrap();
-        let mut m = Mcts::new(pool, puct(256)).unwrap();
-        group.bench_function(case, |b| {
-            b.iter(|| {
-                m.pool_mut().set_root(&start).unwrap();
-                m.run(&mut Uniform).unwrap();
-                black_box(m.select_action(0.0).unwrap());
+        let pool = SearchPool::new(cfg, opts, &start, EnvPool::with_masks).unwrap();
+        let mut mcts = Mcts::new(pool, puct(256)).unwrap();
+        group.bench_function(case, |bencher| {
+            bencher.iter(|| {
+                mcts.pool_mut().set_root(&start).unwrap();
+                mcts.run(&mut Uniform).unwrap();
+                black_box(mcts.select_action(0.0).unwrap());
             });
         });
     }
     group.finish();
     // B6: whole games, so fewer samples.
-    let mut group = c.benchmark_group("arena_game");
+    let mut group = crit.benchmark_group("arena_game");
     group.sample_size(10);
     let cfg = lattice_cfg(362, 50);
-    let o = options(8_192, 8, Eviction::Oldest, GIB4);
+    let opts = options(8_192, 8, Eviction::Oldest, GIB4);
     size_line(
         "lattice_game_drift",
-        pool_bytes::<Lattice, Masked>(8_192, 362, &o),
-        max_nodes::<Lattice, Masked>(362, &o, GIB4),
+        pool_bytes::<Lattice, Masked>(8_192, 362, &opts),
+        max_nodes::<Lattice, Masked>(362, &opts, GIB4),
     );
     let start = game!(Lattice, cfg.clone()).snapshot(0).unwrap();
-    let pool = SearchPool::new(cfg.clone(), o, &start, EnvPool::with_masks).unwrap();
-    let mut m = Mcts::new(pool, puct(64)).unwrap();
+    let pool = SearchPool::new(cfg.clone(), opts, &start, EnvPool::with_masks).unwrap();
+    let mut mcts = Mcts::new(pool, puct(64)).unwrap();
     let mut real = game!(Lattice, cfg);
     let mut live_peak = 0usize;
-    let mut play = |m: &mut Mcts<Lattice, Masked>, live_peak: &mut usize| {
+    let mut play = |search: &mut Mcts<Lattice, Masked>, live_peak: &mut usize| {
         // Every game starts from the same record, in the search and in the
         // real game (a reset would start a new episode with a new key).
         real.restore(0, &start).unwrap();
-        m.pool_mut().set_root(&start).unwrap();
+        search.pool_mut().set_root(&start).unwrap();
         for _ in 0..200 {
-            m.run(&mut Uniform).unwrap();
-            *live_peak = (*live_peak).max(m.pool().live_nodes());
-            let a = m.select_action(0.0).unwrap();
+            search.run(&mut Uniform).unwrap();
+            *live_peak = (*live_peak).max(search.pool().live_nodes());
+            let action = search.select_action(0.0).unwrap();
             real.step(ActionInput {
-                discrete: &[i32::try_from(a).unwrap()],
+                discrete: &[i32::try_from(action).unwrap()],
                 continuous: &[],
             })
             .unwrap();
-            let s = m.pool_mut();
-            match s.child(s.root(), a).unwrap() {
-                Some(child) => s.reroot(child).unwrap(),
+            let pool = search.pool_mut();
+            match pool.child(pool.root(), action).unwrap() {
+                Some(child) => pool.reroot(child).unwrap(),
                 None => {
-                    s.set_root(&real.snapshot(0).unwrap()).unwrap();
+                    pool.set_root(&real.snapshot(0).unwrap()).unwrap();
                 }
             }
         }
     };
     // One game outside the timing, for the live peak line.
-    play(&mut m, &mut live_peak);
+    play(&mut mcts, &mut live_peak);
     live_peak_line("lattice_game_drift", live_peak);
-    group.bench_function("lattice_game_drift", |b| {
-        b.iter(|| play(&mut m, &mut live_peak));
+    group.bench_function("lattice_game_drift", |bencher| {
+        bencher.iter(|| play(&mut mcts, &mut live_peak));
     });
     group.finish();
 }

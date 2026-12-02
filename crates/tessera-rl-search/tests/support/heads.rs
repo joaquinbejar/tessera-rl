@@ -66,7 +66,7 @@ pub struct HeadsObs {
 
 pub struct Heads;
 
-/// SplitMix64's finalizer. Wrapping multiplication is the hash's
+/// `SplitMix64`'s finalizer. Wrapping multiplication is the hash's
 /// definition (a documented use in a kernel, ADR-0008), not an overflow.
 #[must_use]
 pub fn mix(mut z: u64) -> u64 {

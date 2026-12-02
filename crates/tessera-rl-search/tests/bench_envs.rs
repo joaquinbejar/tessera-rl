@@ -34,7 +34,9 @@ impl<E: Environment> Evaluator<E> for Uniform {
         priors: &mut [f64],
         values: &mut [f64],
     ) -> Result<(), EvaluatorError> {
-        priors.fill(1.0);
+        // Priors must sum to 1 over all actions of each leaf.
+        let per_leaf = priors.len() / values.len().max(1);
+        priors.fill(1.0 / f64::from(u32::try_from(per_leaf).unwrap()));
         values.fill(0.0);
         Ok(())
     }
