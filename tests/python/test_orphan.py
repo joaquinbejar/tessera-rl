@@ -351,16 +351,26 @@ def test_orphan_pilot_uses_the_shared_group_kill():
 
 # pilot.py's supervisor, driven with a trivial child: pilot.__file__ points at
 # a script that exits at once, so the supervise path runs without the bot or
-# a model, and os.killpg refuses every group kill (#202, TR on #210).
+# a model, and os.killpg refuses every group kill (#202, TR on #210). Since
+# #808/#809 (#807) a refused group whose members ps shows are all gone,
+# zombies or exiting counts as gone, which is the truth for these children,
+# so ps is also pinned to show a running member: the case #202 fails closed
+# on, a refused kill while a member still runs. orphan.members_running reads
+# group_view, so both see it.
 PILOT_SUPERVISED = """
 import argparse, os, sys, time
 sys.path.insert(0, {example!r})
+import orphan
 import pilot
 
 def eperm(pgid, sig):
     raise PermissionError(1, "Operation not permitted")
 
+def still_running(pgid):
+    return True, [f"{{pgid}}:S"]
+
 os.killpg = eperm
+orphan.group_view = still_running
 pilot.__file__ = {child!r}
 args = argparse.Namespace(out={out!r}, ledger={ledger!r}, budget_core_hours=1.0, cores=1, wall_cap_s=30.0,
                           command="infer")
