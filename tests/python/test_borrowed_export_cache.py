@@ -47,9 +47,13 @@ def test_cached_borrowed_views_read_the_same_values_as_owned_outputs_every_step(
         np.testing.assert_array_equal(sa.rewards, sb.rewards)
         np.testing.assert_array_equal(sa.episode_terminated, sb.episode_terminated)
         np.testing.assert_array_equal(sa.episode_truncated, sb.episode_truncated)
-        raw = a._native.outputs()
-        for key in FIELDS:
-            assert np.asarray(raw[key]).tobytes() == bytes(b._native.outputs()[key]), key
+        raw, owned = a._native.outputs(), b._native.outputs()
+        # The owned dict carries no episode statistics; compare every field
+        # both dicts carry (at least the eight per-step fields).
+        keys = [key for key in FIELDS if key in owned]
+        assert len(keys) >= 8, keys
+        for key in keys:
+            assert np.asarray(raw[key]).tobytes() == bytes(owned[key]), key
 
 
 def test_each_call_makes_new_views_with_their_own_generation_and_staleness():
