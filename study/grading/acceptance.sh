@@ -49,10 +49,10 @@ killed_grade() {
     TMPDIR="$gtmp" setsid "$here/grade.sh" "$@" > /dev/null 2>&1 &
     pid=$!
     sleep 5
-    if kill -0 "$pid" 2> /dev/null; then
-        [ "$(ps -o pgid= -p "$pid" | tr -d ' ')" = "$pid" ] || die "the killed grade does not lead its process group"
-        kill -KILL -- "-$pid" 2> /dev/null || true
-    fi
+    # A grade already over would make the killed check vacuous.
+    kill -0 "$pid" 2> /dev/null || die "the grade to kill ended within 5 s"
+    [ "$(ps -o pgid= -p "$pid" | tr -d ' ')" = "$pid" ] || die "the killed grade does not lead its process group"
+    kill -KILL -- "-$pid" 2> /dev/null || true
     wait "$pid" 2> /dev/null || true
     for n in $(seq 50); do
         kill -0 -- "-$pid" 2> /dev/null || break
@@ -77,6 +77,7 @@ die() {
     echo "FAILED: $*" >&2
     exit 1
 }
+command -v setsid ps > /dev/null || die "setsid and ps are required (#851)"
 
 cargo build --locked --offline --quiet --manifest-path "$root/Cargo.toml" -p cargo-tessera
 export PATH="${CARGO_TARGET_DIR:-$root/target}/debug:$PATH"
