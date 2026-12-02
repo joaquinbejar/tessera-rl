@@ -5,9 +5,13 @@
 //!
 //! While a call runs, the first write to a node slot saves the node, its
 //! record and its rewards, and the first write to an edge saves the edge
-//! (copy on write); the free list, the root and the allocation counter are
-//! saved when the call starts. The journal holds at most one copy of each
-//! slot and edge, so its storage is bounded by the tree's own and is
+//! (copy on write); the root and the allocation counter are saved when the
+//! call starts. The free list is a stack changed only by
+//! `free_push` and `free_pop`: the journal
+//! keeps its low-water mark and the slots popped below the length it had
+//! at the start, so `begin` is O(1) and rollback is O(operations of the
+//! call), not O(capacity) (#818). The journal holds at most one copy of
+//! each slot and edge, so its storage is bounded by the tree's own and is
 //! allocated at construction (it is counted in the memory budget).
 
 use tessera_rl_core::{AdaptiveValues, Environment, RecordLayout};
@@ -15,9 +19,12 @@ use tessera_rl_engine::{MaskProvider, Record};
 
 use crate::pool::{Edge, Node, SearchPool};
 
+/// [`Journal::free_low`] when no call is journaled. A free list never
+/// reaches it: its length is at most the capacity, below `u32::MAX`.
+const OFF: u32 = u32::MAX;
+
 /// Saved state of one call.
 pub(crate) struct Journal<E: Environment> {
-    pub(crate) on: bool,
     pub(crate) node_saved: Vec<bool>,
     pub(crate) nodes: Vec<(u32, Node, Record<E>)>,
     /// Rewards of the saved nodes, `agents` per entry, in `nodes` order.
@@ -27,12 +34,25 @@ pub(crate) struct Journal<E: Environment> {
     pub(crate) stacks: Vec<u8>,
     pub(crate) edge_saved: Vec<bool>,
     pub(crate) edges: Vec<(usize, Edge)>,
-    pub(crate) free: Vec<u32>,
+    /// The free list's lowest length during the call: its prefix up to
+    /// here is the one the call started with. [`OFF`] outside a call, so
+    /// it also says whether the journal is on (a `u32` and no separate
+    /// flag keep the journal, held inline per tree, as large as before
+    /// #818: the group memory bound counts it in its fixed headroom).
+    pub(crate) free_low: u32,
+    /// Slots of the starting free list popped below `free_low`, in pop
+    /// order (top of the stack first).
+    pub(crate) free_popped: Vec<u32>,
     pub(crate) root: u32,
     pub(crate) next_alloc: u64,
 }
 
 impl<E: Environment> Journal<E> {
+    /// Whether a call is being journaled.
+    pub(crate) const fn on(&self) -> bool {
+        self.free_low != OFF
+    }
+
     /// Reserves the frame-stack copies (construction only).
     pub(crate) fn reserve_stacks(&mut self, bytes: usize) {
         self.stacks.reserve_exact(bytes);
@@ -40,14 +60,14 @@ impl<E: Environment> Journal<E> {
 
     pub(crate) fn new(capacity: usize, edges: usize, agents: usize) -> Self {
         Self {
-            on: false,
             node_saved: vec![false; capacity],
             nodes: Vec::with_capacity(capacity),
             rewards: Vec::with_capacity(capacity.saturating_mul(agents)),
             stacks: Vec::new(),
             edge_saved: vec![false; edges],
             edges: Vec::with_capacity(edges),
-            free: Vec::with_capacity(capacity),
+            free_low: OFF,
+            free_popped: Vec::with_capacity(capacity),
             root: 0,
             next_alloc: 0,
         }
@@ -66,13 +86,13 @@ where
     /// Starts journaling a call.
     pub(crate) fn begin(&mut self) {
         let j = &mut self.journal;
-        j.on = true;
         j.nodes.clear();
         j.rewards.clear();
         j.stacks.clear();
         j.edges.clear();
-        j.free.clear();
-        j.free.extend_from_slice(&self.free);
+        // The free list holds at most `capacity < u32::MAX` slots.
+        j.free_low = u32::try_from(self.free.len()).unwrap_or(OFF - 1);
+        j.free_popped.clear();
         j.root = self.root;
         j.next_alloc = self.next_alloc;
     }
@@ -90,7 +110,7 @@ where
                 *f = false;
             }
         }
-        j.on = false;
+        j.free_low = OFF;
     }
 
     /// Ends a failed call: everything written since `begin` is restored.
@@ -124,8 +144,11 @@ where
                 *e = edge;
             }
         }
-        self.free.clear();
-        self.free.extend_from_slice(&j.free);
+        // The prefix below the low-water mark is untouched; above it the
+        // starting list is the popped slots in reverse pop order.
+        self.free
+            .truncate(usize::try_from(j.free_low).unwrap_or(usize::MAX));
+        self.free.extend(j.free_popped.iter().rev());
         self.root = j.root;
         self.next_alloc = j.next_alloc;
         self.finish();
@@ -135,7 +158,7 @@ where
     pub(crate) fn touch_node(&mut self, slot: u32) {
         let j = &mut self.journal;
         let s = slot as usize;
-        if !j.on || j.node_saved.get(s).copied().unwrap_or(true) {
+        if !j.on() || j.node_saved.get(s).copied().unwrap_or(true) {
             return;
         }
         if let (Some(&node), Some(&record)) = (self.nodes.get(s), self.records.get(s)) {
@@ -156,7 +179,7 @@ where
     /// Saves edge `i` before its first write in a call.
     pub(crate) fn touch_edge(&mut self, i: usize) {
         let j = &mut self.journal;
-        if !j.on || j.edge_saved.get(i).copied().unwrap_or(true) {
+        if !j.on() || j.edge_saved.get(i).copied().unwrap_or(true) {
             return;
         }
         if let Some(&edge) = self.edges.get(i) {
@@ -165,5 +188,23 @@ where
                 *f = true;
             }
         }
+    }
+
+    /// Returns `slot` to the free list. A push needs no journal entry:
+    /// rollback truncates to the low-water mark.
+    pub(crate) fn free_push(&mut self, slot: u32) {
+        self.free.push(slot);
+    }
+
+    /// Takes the next free slot, journaling it when it came from the list
+    /// the call started with.
+    pub(crate) fn free_pop(&mut self) -> Option<u32> {
+        let slot = self.free.pop()?;
+        let j = &mut self.journal;
+        if j.on() && self.free.len() < usize::try_from(j.free_low).unwrap_or(0) {
+            j.free_low = u32::try_from(self.free.len()).unwrap_or(OFF - 1);
+            j.free_popped.push(slot);
+        }
+        Some(slot)
     }
 }
