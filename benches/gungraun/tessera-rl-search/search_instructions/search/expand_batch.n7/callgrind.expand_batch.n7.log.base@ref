@@ -1,27 +1,27 @@
-==5999== Callgrind, a call-graph generating cache profiler
-==5999== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
-==5999== Using Valgrind-3.24.0 and LibVEX; rerun with -h for copyright info
-==5999== Command: /__w/tessera-rl/tessera-rl/target/bench-gate/deps/search_instructions-2342893f12d16763 --gungraun-run d:d:000000 00000 00000 00000
-==5999== Parent PID: 5996
-==5999== 
---5999-- warning: L3 cache found, using its data for the LL simulation.
-==5999== For interactive control, run 'callgrind_control -h'.
-==5999== 
-==5999== Events    : Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
-==5999== Collected : 39320 7879 8397 430 18 145 350 1 30
-==5999== 
-==5999== I   refs:      39,320
-==5999== I1  misses:       430
-==5999== LLi misses:       350
-==5999== I1  miss rate:   1.09%
-==5999== LLi miss rate:   0.89%
-==5999== 
-==5999== D   refs:      16,276  (7,879 rd + 8,397 wr)
-==5999== D1  misses:       163  (   18 rd +   145 wr)
-==5999== LLd misses:        31  (    1 rd +    30 wr)
-==5999== D1  miss rate:    1.0% (  0.2%   +   1.7%  )
-==5999== LLd miss rate:    0.2% (  0.0%   +   0.4%  )
-==5999== 
-==5999== LL refs:          593  (  448 rd +   145 wr)
-==5999== LL misses:        381  (  351 rd +    30 wr)
-==5999== LL miss rate:     0.7% (  0.7%   +   0.4%  )
+==5981== Callgrind, a call-graph generating cache profiler
+==5981== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==5981== Using Valgrind-3.24.0 and LibVEX; rerun with -h for copyright info
+==5981== Command: /__w/tessera-rl/tessera-rl/target/bench-gate/deps/search_instructions-2342893f12d16763 --gungraun-run d:d:000000 00000 00000 00000
+==5981== Parent PID: 5978
+==5981== 
+--5981-- warning: L3 cache found, using its data for the LL simulation.
+==5981== For interactive control, run 'callgrind_control -h'.
+==5981== 
+==5981== Events    : Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
+==5981== Collected : 39350 7876 8394 426 12 160 341 0 31
+==5981== 
+==5981== I   refs:      39,350
+==5981== I1  misses:       426
+==5981== LLi misses:       341
+==5981== I1  miss rate:   1.08%
+==5981== LLi miss rate:   0.87%
+==5981== 
+==5981== D   refs:      16,270  (7,876 rd + 8,394 wr)
+==5981== D1  misses:       172  (   12 rd +   160 wr)
+==5981== LLd misses:        31  (    0 rd +    31 wr)
+==5981== D1  miss rate:    1.1% (  0.2%   +   1.9%  )
+==5981== LLd miss rate:    0.2% (  0.0%   +   0.4%  )
+==5981== 
+==5981== LL refs:          598  (  438 rd +   160 wr)
+==5981== LL misses:        372  (  341 rd +    31 wr)
+==5981== LL miss rate:     0.7% (  0.7%   +   0.4%  )
