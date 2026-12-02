@@ -35,6 +35,7 @@ from typing import NamedTuple, TypedDict
 import numpy as np
 
 from tessera_rl import _envs, _native, _render
+from tessera_rl._action_tree import host_tree
 
 
 class Step(NamedTuple):
@@ -254,14 +255,20 @@ class Env:
         #: in a fixed order; empty otherwise.
         self.adaptive_fields: tuple[str, ...] = tuple(layout.get("adaptive", ()))
         self.action_choices: int = layout["action_choices"]
-        #: Inclusive ``(low, high)`` of a continuous environment's one float32
-        #: head; ``None`` for a discrete one (``action_choices`` is then > 0).
+        #: Inclusive ``(low, high)`` of the one float32 head of an agent whose
+        #: only head is continuous; ``None`` otherwise.
         self.action_bounds: tuple[float, float] | None = layout["action_bounds"]
         #: Choices per discrete head of one agent (SPEC 11.1): ``(n,)`` for
-        #: ``Discrete(n)``, ``nvec`` for ``MultiDiscrete(nvec)``, ``()`` for a
-        #: continuous environment. With more than one head, actions have
-        #: shape ``(rows, agents, heads)``.
+        #: ``Discrete(n)``, ``nvec`` for ``MultiDiscrete(nvec)``, two per
+        #: ``MultiBinary`` element, ``()`` without discrete heads. With more
+        #: than one head, discrete actions have shape ``(rows, agents, heads)``.
         self.action_nvec: tuple[int, ...] = tuple(layout["action_nvec"])
+        #: Inclusive ``(low, high)`` of each float32 continuous head of one
+        #: agent, in order (one per element of each ``Box``); ``()`` without
+        #: continuous heads.
+        self.action_continuous: tuple[tuple[float, float], ...] = _continuous_of(layout)
+        # The action space, for the Gymnasium and PettingZoo adapters.
+        self._action_tree = layout.get("action_tree") or host_tree(self.action_nvec, self.action_bounds)
         self._mask_len: int = layout["mask_len"]
         #: Each discrete head's block in an agent's mask row (SPEC 11.3):
         #: ``(offset, parent sizes, choices)``; empty without masks.
@@ -362,7 +369,7 @@ class Env:
         to a ``recv`` that was interrupted before returning, or, in
         Pipelined, two cycles ahead of the other half.
         """
-        acts = self._actions(actions).tobytes()
+        acts = self._wire(actions, None)
         if self.mode == "async":
             target = [_index(i, "ids") for i in target]
         else:
@@ -460,12 +467,15 @@ class Env:
 
         Discrete actions: every value must be an exact integer in the int32
         range (integer dtypes, or floats with no fractional part). Continuous
-        actions: real numbers, shape ``(num_envs,)`` or ``(num_envs, 1)``,
-        converted to float32 (nearest) and refused, not clipped, if NaN,
-        infinite or out of bounds. Anything else raises ``ActionError``
-        before the pool is touched.
+        actions: real numbers, ``(num_envs, agents)`` for one continuous head
+        (``(num_envs,)`` too for one agent), ``(num_envs, agents, heads)`` for
+        several, one per entry of ``action_continuous``; converted to float32
+        (nearest) and refused, not clipped, if NaN, infinite or out of bounds
+        in a row that must act. An environment with both kinds takes a tuple
+        ``(discrete, continuous)`` of the two arrays. Anything else raises
+        ``ActionError`` before the pool is touched.
         """
-        if _plain_int32(actions) and self.action_bounds is None and len(self.action_nvec) <= 1:
+        if _plain_int32(actions) and not self.action_continuous and len(self.action_nvec) <= 1:
             # #152 E2: an int32 C-contiguous array is already the wire format,
             # and every int32 is in the int32 range, so no Python pass over it:
             # the native step copies it through a memoryview before the pool
@@ -473,18 +483,30 @@ class Env:
             if actions.size != self.num_envs * self.agents:
                 raise _native.ActionError(f"expected {self.num_envs * self.agents} actions, got {actions.size}")
             return self._wrap(self._native.step(memoryview(actions)))
-        acts = self._actions(actions)
-        per_row = len(self.action_nvec) if len(self.action_nvec) > 1 else 1
-        if acts.size != self.num_envs * self.agents * per_row:
-            raise _native.ActionError(f"expected {self.num_envs * self.agents * per_row} actions, got {acts.size}")
-        return self._wrap(self._native.step(acts.tobytes()))
+        return self._wrap(self._native.step(self._wire(actions, self.num_envs)))
 
-    def _actions(self, actions) -> np.ndarray:
-        if self.action_bounds is not None:
-            return _continuous_actions(actions)
-        if len(self.action_nvec) > 1:
-            return _multi_actions(actions, self.agents, self.action_nvec)
-        return _discrete_actions(actions)
+    def _wire(self, actions, rows: int | None):
+        """The native argument for ``actions``: int32 bytes, float32 bytes,
+        or both as a tuple. ``rows`` checks the count (``step``); ``None``
+        leaves it to the pool (``send``)."""
+        if self.action_continuous and self.action_nvec:
+            if not isinstance(actions, tuple) or len(actions) != 2:
+                raise _native.ActionError(
+                    "actions of an environment with discrete and continuous heads are a tuple (discrete, continuous)"
+                )
+            return (self._discrete(actions[0], rows).tobytes(), self._continuous(actions[1], rows).tobytes())
+        if self.action_continuous:
+            return self._continuous(actions, rows).tobytes()
+        return self._discrete(actions, rows).tobytes()
+
+    def _discrete(self, actions, rows: int | None) -> np.ndarray:
+        heads = len(self.action_nvec)
+        acts = _multi_actions(actions, self.agents, self.action_nvec) if heads > 1 else _discrete_actions(actions)
+        return _counted(acts, rows, self.agents * heads)
+
+    def _continuous(self, actions, rows: int | None) -> np.ndarray:
+        heads = len(self.action_continuous)
+        return _counted(_continuous_actions(actions, self.agents, heads), rows, self.agents * heads)
 
     def _wrap(self, out: dict, rows: int | None = None) -> Step:
         n, a = self.num_envs if rows is None else rows, self.agents
@@ -877,22 +899,6 @@ def _multi_actions(actions, agents: int, nvec: tuple[int, ...]) -> np.ndarray:
     return acts
 
 
-def _real_array(actions) -> np.ndarray:
-    """``actions`` as an array of one real number per row, shape ``(n,)`` or
-    ``(n, 1)``, flattened; ``ActionError`` otherwise."""
-    try:
-        arr = np.asarray(actions)
-    except (TypeError, ValueError) as e:
-        raise _native.ActionError(f"actions are not an array: {e}") from None
-    if arr.dtype.kind not in "fiu":
-        raise _native.ActionError(f"continuous actions must be real numbers, got dtype {arr.dtype}")
-    if arr.ndim == 2 and arr.shape[1] == 1:
-        return arr.reshape(-1)
-    if arr.ndim != 1:
-        raise _native.ActionError(f"continuous actions have shape (n,) or (n, 1), not {arr.shape}")
-    return arr
-
-
 def _to_float32(arr: np.ndarray) -> np.ndarray:
     """Contiguous little-endian float32, rounded to nearest. A value beyond
     the float32 range becomes infinite, which the caller or the pool refuses."""
@@ -900,10 +906,44 @@ def _to_float32(arr: np.ndarray) -> np.ndarray:
         return np.ascontiguousarray(arr, dtype="<f4")
 
 
-def _continuous_actions(actions) -> np.ndarray:
-    """``actions`` as flat little-endian float32 (design 4.3); bounds, NaN
-    and infinities are the pool's to refuse."""
-    return _to_float32(_real_array(actions))
+def _continuous_actions(actions, agents: int = 1, heads: int = 1) -> np.ndarray:
+    """``actions`` as flat little-endian float32: shape ``(rows, agents)``
+    for one continuous head (``(rows,)`` too for one agent), ``(rows,
+    agents, heads)`` for several; ``ActionError`` otherwise. Bounds, NaN and
+    infinities are the pool's to refuse, in the rows that must act only."""
+    try:
+        arr = np.asarray(actions)
+    except (TypeError, ValueError) as e:
+        raise _native.ActionError(f"actions are not an array: {e}") from None
+    if arr.dtype.kind not in "fiu":
+        raise _native.ActionError(f"continuous actions must be real numbers, got dtype {arr.dtype}")
+    if heads == 1:
+        ok = (arr.ndim == 2 and arr.shape[1] == agents) or (agents == 1 and arr.ndim == 1)
+        want = f"(n, {agents})" + (" or (n,)" if agents == 1 else "")
+    else:
+        ok = arr.ndim == 3 and arr.shape[1:] == (agents, heads)
+        want = f"(n, {agents}, {heads})"
+    if not ok:
+        raise _native.ActionError(f"continuous actions have shape {want}, not {arr.shape}")
+    return _to_float32(arr.reshape(-1))
+
+
+def _counted(acts: np.ndarray, rows: int | None, per_row: int) -> np.ndarray:
+    """``acts``, refused unless it holds ``rows * per_row`` values (``rows``
+    ``None``: any count, the pool checks it)."""
+    if rows is not None and acts.size != rows * per_row:
+        raise _native.ActionError(f"expected {rows * per_row} actions, got {acts.size}")
+    return acts
+
+
+def _continuous_of(layout) -> tuple[tuple[float, float], ...]:
+    """Every continuous head's bounds: ``layout["action_continuous"]``, or
+    for a layout without it (a host environment) the one head of
+    ``action_bounds``."""
+    if "action_continuous" in layout:
+        return tuple((float(low), float(high)) for low, high in layout["action_continuous"])
+    bounds = layout["action_bounds"]
+    return () if bounds is None else ((float(bounds[0]), float(bounds[1])),)
 
 
 def _index(value, what: str) -> int:

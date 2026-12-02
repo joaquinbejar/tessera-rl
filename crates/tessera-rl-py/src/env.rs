@@ -6,6 +6,7 @@
 
 use core::num::{NonZeroU32, NonZeroUsize};
 
+use crate::action_heads::{ActionHeads, ActionNode, action_heads};
 use crate::ffi::archive_type::AnyArchive;
 use tessera_rl_classic::{
     Acrobot, AcrobotConfig, BrickWall, BrickWallConfig, CartPole, CartPoleConfig, Gather,
@@ -218,16 +219,20 @@ pub(crate) struct Layout {
     /// indices of the set's item leaves then of its mask leaf, in leaf
     /// order.
     pub(crate) sets: Vec<SetLayout>,
-    /// Choices of the one discrete head; 0 for a continuous or a
-    /// multi-head environment.
+    /// Choices of the one discrete head when the agent has no other head;
+    /// 0 otherwise.
     pub(crate) action_choices: u32,
-    /// Choices per discrete head of one agent (SPEC 11.1): `[n]` for
-    /// `Discrete(n)`, `nvec` for `MultiDiscrete(nvec)`, empty for a
-    /// continuous environment.
+    /// Choices per discrete head of one agent (SPEC 11.1, `Space::heads`):
+    /// `[n]` for `Discrete(n)`, `nvec` for `MultiDiscrete(nvec)`, two per
+    /// `MultiBinary` element; empty without discrete heads.
     pub(crate) action_nvec: Vec<u32>,
-    /// Inclusive bounds of the one continuous `f32` head, if that is the
-    /// action space.
+    /// Inclusive bounds of the one continuous `f32` head when the agent has
+    /// no other head (#820: whatever the agent count).
     pub(crate) action_bounds: Option<(f64, f64)>,
+    /// Inclusive bounds per continuous head of one agent, in order (#820).
+    pub(crate) action_continuous: Vec<(f64, f64)>,
+    /// The action space, for the adapters (`layout()["action_tree"]`).
+    pub(crate) action_tree: ActionNode,
     pub(crate) mask_len: usize,
     /// Each discrete head's block in an agent's mask row (SPEC 11.3):
     /// `(offset, parent sizes, choices)`; empty without masks.
@@ -716,10 +721,13 @@ where
         // The exported observation: transformed when the pool has
         // transforms (ADR-0078 item 2.2).
         leaves(&pool.observation_space()?, "", &mut obs, &mut sets)?;
-        let (action_choices, action_bounds, action_nvec) = action_head(
-            &E::action_space(cfg).map_err(EngineError::from)?,
-            E::MAX_AGENTS,
-        )?;
+        let ActionHeads {
+            choices: action_choices,
+            bounds: action_bounds,
+            nvec: action_nvec,
+            continuous: action_continuous,
+            tree: action_tree,
+        } = action_heads(&E::action_space(cfg).map_err(EngineError::from)?)?;
         // Each head's block in an agent's mask row, as the engine lays them
         // out (SPEC 11.3); none without masks.
         let mut mask_heads: Vec<(usize, Vec<usize>, usize)> = Vec::new();
@@ -764,6 +772,8 @@ where
             action_choices,
             action_nvec,
             action_bounds,
+            action_continuous,
+            action_tree,
             mask_len,
             mask_heads,
             entity_group_heads,
@@ -1870,42 +1880,6 @@ where
     }))
 }
 
-/// The action head the Python layer can drive: one `Discrete`, or, for a
-/// single-agent environment, one `f32` box element (design section 4.3).
-/// One agent's action head: `(choices, bounds, nvec)`.
-type ActionHead = (u32, Option<(f64, f64)>, Vec<u32>);
-
-/// The action head of one agent: `(choices, bounds, nvec)`. `choices` is
-/// the one discrete head's (0 otherwise), `bounds` the one continuous
-/// head's, `nvec` the choices per discrete head.
-fn action_head(space: &Space, agents: usize) -> Result<ActionHead, BindError> {
-    match space {
-        Space::Discrete { n } => return Ok((*n, None, vec![*n])),
-        // One head is Discrete(n) in all but name: report its choices.
-        Space::MultiDiscrete { nvec } => {
-            let choices = match nvec.as_slice() {
-                [n] => *n,
-                _ => 0,
-            };
-            return Ok((choices, None, nvec.clone()));
-        }
-        Space::Box {
-            shape,
-            dtype: DType::F32,
-            bounds: BoxBounds::Float { low, high },
-        } if agents == 1 && shape.as_slice() == [1] => {
-            if let ([low], [high]) = (low.as_slice(), high.as_slice()) {
-                return Ok((0, Some((*low, *high)), Vec::new()));
-            }
-        }
-        _ => {}
-    }
-    Err(BindError::Argument(
-        "only Discrete, MultiDiscrete and single-agent one-element f32 Box action spaces are exposed"
-            .to_owned(),
-    ))
-}
-
 /// A pool whose first step panics (`make py-test-hooks`). Never in a release wheel.
 #[cfg(feature = "test-hooks")]
 pub(crate) fn panic_counter(args: &PoolArgs) -> Result<Box<dyn PoolOps>, BindError> {
@@ -1942,6 +1916,26 @@ pub(crate) fn continuous_probe(args: &PoolArgs) -> Result<Box<dyn PoolOps>, Bind
     let (options, n) = options(args)?;
     let same_step = options.auto_reset == AutoReset::SameStep;
     let pool = EnvPool::<ContinuousProbe, NoMasks>::new(cfg.clone(), options)?;
+    finish(&cfg, pool, args, n, same_step)
+}
+
+/// A pool of the action echo probe (#820, `make py-test-hooks`): every
+/// action head kind, chosen by `space`. Never in a release wheel.
+#[cfg(feature = "test-hooks")]
+pub(crate) fn action_echo_probe(
+    args: &PoolArgs,
+    space: u32,
+    agents: u32,
+) -> Result<Box<dyn PoolOps>, BindError> {
+    use crate::action_echo_probe::{ActionEchoProbe, EchoConfig};
+    let cfg = EchoConfig {
+        space,
+        agents,
+        ..EchoConfig::default()
+    };
+    let (options, n) = options(args)?;
+    let same_step = options.auto_reset == AutoReset::SameStep;
+    let pool = EnvPool::<ActionEchoProbe, NoMasks>::new(cfg.clone(), options)?;
     finish(&cfg, pool, args, n, same_step)
 }
 
@@ -2443,38 +2437,6 @@ pub(crate) fn survival(
 
 #[cfg(test)]
 mod tests {
-
-    #[test]
-    fn test_action_head_discrete_multi_and_box() {
-        use super::action_head;
-        assert_eq!(
-            action_head(&Space::Discrete { n: 4 }, 2).unwrap(),
-            (4, None, vec![4])
-        );
-        assert_eq!(
-            action_head(&Space::MultiDiscrete { nvec: vec![5] }, 2).unwrap(),
-            (5, None, vec![5])
-        );
-        assert_eq!(
-            action_head(&Space::MultiDiscrete { nvec: vec![3, 5] }, 2).unwrap(),
-            (0, None, vec![3, 5])
-        );
-        let float = |shape: Vec<u32>| Space::Box {
-            shape,
-            dtype: DType::F32,
-            bounds: BoxBounds::Float {
-                low: vec![-1.0],
-                high: vec![1.0],
-            },
-        };
-        assert_eq!(
-            action_head(&float(vec![1]), 1).unwrap(),
-            (0, Some((-1.0, 1.0)), vec![])
-        );
-        assert!(action_head(&float(vec![1]), 2).is_err());
-        assert!(action_head(&float(vec![2]), 1).is_err());
-    }
-
     use super::*;
     use crate::split::common::{CountConfig, Counter};
 

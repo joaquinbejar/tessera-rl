@@ -17,6 +17,10 @@ permissions:
 jobs:
   miri:
     runs-on: [self-hosted, xaskar]
+    # The whole job took about 20 min until 2026-11-24; tests that are slow
+    # under Miri then held xaskar for the 6 h default limit (#854). A hang or
+    # a new slow test now fails within 90 min instead.
+    timeout-minutes: 90
     env:
       # proptest's failure persistence calls getcwd, which Miri's isolation
       # rejects; turn it off and forward the switch into the interpreter.

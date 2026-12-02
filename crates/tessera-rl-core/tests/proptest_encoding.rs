@@ -12,6 +12,10 @@ use tessera_rl_core::{
 use tessera_rl_num::identity::{BranchSalt, LogicalId, RngIdentity, Seed};
 use tessera_rl_num::{Fx32, Fx64};
 
+/// Proptest cases: the default 256 natively; 16 under Miri, where one case
+/// takes up to about half a second (#854: at 256 the nightly Miri job ran out of time).
+const CASES: u32 = if cfg!(miri) { 16 } else { 256 };
+
 fn bool8() -> impl Strategy<Value = Bool8> {
     any::<bool>().prop_map(Bool8::new)
 }
@@ -89,7 +93,7 @@ fn same_bits<T: tessera_rl_core::Canonical>(a: &T, b: &T) -> bool {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(256))]
+    #![proptest_config(ProptestConfig::with_cases(CASES))]
 
     #[test]
     fn test_encoding_primitives_round_trip_bit_for_bit(
