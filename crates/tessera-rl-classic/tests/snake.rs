@@ -12,8 +12,14 @@
     clippy::indexing_slicing,
     clippy::float_cmp,
     clippy::many_single_char_names,
-    clippy::needless_range_loop,
     clippy::large_types_passed_by_value,
+    reason = "test helpers on a small board: a failure is the assertion"
+)]
+// `allow`, not `expect`, and crate-level: clippy 1.100.1 no longer reports
+// this file's index loops as `needless_range_loop` while 1.99.1 does (#828),
+// and `clippy::allow_attributes` covers outer attributes only.
+#![allow(
+    clippy::needless_range_loop,
     reason = "test helpers on a small board: a failure is the assertion"
 )]
 
