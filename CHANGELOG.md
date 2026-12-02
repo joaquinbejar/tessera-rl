@@ -217,6 +217,7 @@ the API is not stable, and any 0.x release may break it.
 
 ### Fixed
 
+- The study kit's acceptance run (`make study-acceptance`) no longer leaks the copy each grade makes (#851). Its killed-grade check (SIGKILL skips `grade.sh`'s EXIT trap) used to leave about 340 MB per graded crate in the runner's temporary directory, and 32 such copies filled a CI runner's `/tmp`. Every grade now runs with `TMPDIR` inside the run's own work directory. The killed grade is its own process group (`setsid`) and the whole group gets SIGKILL, since `timeout` signals only `grade.sh` on uutils and its cargo build kept writing into the copy. The copy is removed once the group is gone, and the run fails if a grade copy is left in the outer temporary directory.
 - The two pilot tests of `tests/python/test_orphan.py` that refuse every group kill also pin `ps` to show a running member, so they again test #202's fail-closed case; since #808/#809 a refused group with no running member counts as gone, which made them fail on Linux (`py-test-torch`). `orphan.py` is unchanged.
 - `scripts/check_onnx_skips.py` expects the Windows-only ONNX test to skip on the Linux `python-onnx` job, with its reason, so the job passes again; broken since #648.
 - `crates/tessera-rl/tests/unwind_safety.rs` builds without the `search` feature: the `LeafBatch` check is gated on it, so `cargo check -p tessera-rl --no-default-features --all-targets` (the `facade-features` CI job) compiles again; broken since #716.
