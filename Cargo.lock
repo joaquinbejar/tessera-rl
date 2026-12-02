@@ -1217,9 +1217,11 @@ dependencies = [
 name = "tessera-rl-pyffi"
 version = "0.3.0"
 dependencies = [
+ "criterion",
  "inventory",
  "loom",
  "pyo3",
+ "tessera-rl-classic",
  "tessera-rl-core",
  "tessera-rl-engine",
  "tessera-rl-num",
