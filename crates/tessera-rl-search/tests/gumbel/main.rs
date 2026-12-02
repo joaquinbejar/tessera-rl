@@ -655,9 +655,12 @@ fn golden(g: Golden) -> Print {
     (g.0, g.1, 1, g.2.to_vec(), g.3.to_vec(), g.4)
 }
 
+// The tree hashes (second field) were re-baselined by #825: `tree_hash`
+// hashes each node's edge block (ADR-0104 decision 9); every other field
+// is unchanged.
 const GOLDEN: Golden = (
     [3, 21, 18, 3, 8, 3, 8],
-    15_193_610_498_785_244_960,
+    2_713_815_573_781_465_891,
     [
         0x3c2f_5d1d_8f3e_4429,
         0x3fef_ffe3_ad25_34e0,
@@ -673,7 +676,7 @@ const GOLDEN: Golden = (
 const GOLDEN_EVICTED_LIVE: usize = 15;
 const GOLDEN_EVICTED: Golden = (
     [3, 21, 18, 3, 8, 3, 8],
-    3_143_531_525_314_830_660,
+    1_238_172_331_203_458_890,
     [
         0x3c08_9d29_40aa_d266,
         0x3fef_fffa_32a8_1dad,

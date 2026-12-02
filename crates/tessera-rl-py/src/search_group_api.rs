@@ -19,7 +19,7 @@ use crate::errors::{Kind, error, to_py};
 use crate::ffi::capi::{self, CResult, Gil, Mine, Ref};
 use crate::ffi::inner::Inner;
 use crate::search::{GroupOps, SearchArgs};
-use crate::search_api::{PyEval, SEARCH_KEYS, apply_options, floats, ints, one_arg};
+use crate::search_api::{PyEval, SEARCH_KEYS, apply_options, floats, ints, one_arg, run_args};
 
 /// The state behind a `SearchGroup` object.
 pub(crate) type GroupInner = Inner<dyn GroupOps>;
@@ -142,13 +142,14 @@ pub(crate) fn active<'py>(g: Gil<'py>, inner: &GroupInner, args: Ref<'_>) -> CRe
     Ok(capi::boolean(g, a))
 }
 
-/// `run(evaluator)`: one group call.
+/// `run(evaluator, hashes=True)`: one group call.
 pub(crate) fn run<'py>(g: Gil<'py>, inner: &GroupInner, args: Ref<'_>) -> CResult<Mine<'py>> {
-    let [callable] = one_arg(g, args, "run(evaluator)")?;
+    let (callable, hashes) = run_args(g, args)?;
     let mut eval = PyEval {
         g,
         callable,
         pending: None,
+        hashes,
     };
     let result = inner.with(g, |ops| {
         let r = ops.run(&mut eval);

@@ -36,8 +36,9 @@ pub(crate) struct RawBatch<'a> {
     pub(crate) observations: &'a [u8],
     /// `n * actions` legal flags.
     pub(crate) legal: &'a [bool],
-    /// Each leaf's record hash (`StateHash`), for canned evaluators.
-    pub(crate) hashes: Vec<u64>,
+    /// Each leaf's record hash (`StateHash`), for canned evaluators;
+    /// `None` when the evaluator asked for none (`hashes=False`, #819).
+    pub(crate) hashes: Option<Vec<u64>>,
 }
 
 /// An evaluator over type-erased batches.
@@ -52,6 +53,10 @@ pub(crate) trait BatchEval {
 
     /// Polls for an interruption before every batch.
     fn check(&mut self) -> Result<(), EvaluatorError>;
+
+    /// Whether the evaluator receives the leaves' record hashes; without
+    /// them they are neither computed nor serialized (#819).
+    fn wants_hashes(&self) -> bool;
 }
 
 /// Adapts a [`BatchEval`] to the search's evaluator trait.
@@ -76,7 +81,10 @@ impl<E: Environment> Evaluator<E> for Adapter<'_> {
         values: &mut [f64],
     ) -> Result<(), EvaluatorError> {
         let (n, legal) = (batch.len(), batch.legal());
-        let hashes = batch.records().iter().map(|r| r.hash().get()).collect();
+        let hashes = self
+            .0
+            .wants_hashes()
+            .then(|| batch.records().iter().map(|r| r.hash().get()).collect());
         let raw = RawBatch {
             n,
             observations: batch.observations(),

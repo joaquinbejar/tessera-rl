@@ -4,6 +4,7 @@
 //! output storage, with which element type and shape (ADR-0003). No
 //! `unsafe` here; the view objects live in `ffi::view_type`.
 
+use core::ffi::CStr;
 use core::ops::Range;
 
 use tessera_rl_engine::{OutputDtype, OutputField};
@@ -59,7 +60,9 @@ pub(crate) struct ViewSet {
     pub(crate) observations: Vec<ViewSpec>,
     /// Terminal observation leaves (`same_step` mode only, else empty).
     pub(crate) terminal_observations: Vec<ViewSpec>,
-    pub(crate) others: Vec<(&'static str, ViewSpec)>,
+    /// Keyed by C strings, so building the dict per call allocates no key
+    /// (#815).
+    pub(crate) others: Vec<(&'static CStr, ViewSpec)>,
     /// Privileged state leaves, `[N, ...]` (ADR-0079 item 7); empty without
     /// the opt-in.
     pub(crate) state: Vec<ViewSpec>,
@@ -134,49 +137,49 @@ pub(crate) fn view_set(layout: &Layout) -> Option<ViewSet> {
     let per_agent = [n, a];
     let others = vec![
         (
-            "rewards",
+            c"rewards",
             spec(OutputField::Rewards, OutputDtype::F32, &per_agent)?,
         ),
         (
-            "agent_terminated",
+            c"agent_terminated",
             spec(OutputField::AgentTerminated, OutputDtype::Bool8, &per_agent)?,
         ),
         (
-            "agent_truncated",
+            c"agent_truncated",
             spec(OutputField::AgentTruncated, OutputDtype::Bool8, &per_agent)?,
         ),
         (
-            "alive",
+            c"alive",
             spec(OutputField::Alive, OutputDtype::Bool8, &per_agent)?,
         ),
         (
-            "acting",
+            c"acting",
             spec(OutputField::Acting, OutputDtype::Bool8, &per_agent)?,
         ),
         // ADR-0013 identity: the generation of each slot's occupant, as host
         // protocol 1 exports it (issue #273).
         (
-            "slot_generations",
+            c"slot_generations",
             spec(OutputField::Generations, OutputDtype::U32, &per_agent)?,
         ),
         (
-            "episode_terminated",
+            c"episode_terminated",
             spec(OutputField::EpisodeTerminated, OutputDtype::Bool8, &[n])?,
         ),
         (
-            "episode_truncated",
+            c"episode_truncated",
             spec(OutputField::EpisodeTruncated, OutputDtype::Bool8, &[n])?,
         ),
         (
-            "episode_return",
+            c"episode_return",
             spec(OutputField::EpisodeReturn, OutputDtype::F32, &[n])?,
         ),
         (
-            "episode_length",
+            c"episode_length",
             spec(OutputField::EpisodeLength, OutputDtype::F32, &[n])?,
         ),
         (
-            "masks",
+            c"masks",
             spec(
                 OutputField::Masks,
                 OutputDtype::Bool8,
@@ -246,13 +249,13 @@ mod tests {
         let set = view_set(&layout).unwrap();
         assert_eq!(set.observations[0].shape, vec![3, 2, 4]);
         assert_eq!(set.observations[0].elem.itemsize(), 4);
-        let masks = &set.others.iter().find(|(k, _)| *k == "masks").unwrap().1;
+        let masks = &set.others.iter().find(|(k, _)| *k == c"masks").unwrap().1;
         assert_eq!(masks.shape, vec![3, 2, 5]);
         assert_eq!(set.terminal_observations[0].shape, vec![3, 2, 4]);
         let generations = &set
             .others
             .iter()
-            .find(|(k, _)| *k == "slot_generations")
+            .find(|(k, _)| *k == c"slot_generations")
             .unwrap()
             .1;
         assert_eq!(generations.shape, vec![3, 2]);
