@@ -8,6 +8,10 @@
 use proptest::prelude::*;
 use tessera_rl_core::encoding::{Canonical, Encoder, SliceSink, encode_to_vec};
 
+/// Proptest cases: the default 256 natively; 8 under Miri, where one case
+/// takes one to two seconds (#854: at 256 the nightly Miri job ran out of time).
+const CASES: u32 = if cfg!(miri) { 8 } else { 256 };
+
 /// One `encode` per item, into a buffer: the reference.
 fn per_item<T: Canonical>(items: &[T]) -> Vec<u8> {
     let mut buf = vec![0u8; items.len() * T::ENCODED_LEN];
@@ -31,6 +35,8 @@ fn sliced<T: Canonical>(items: &[T]) -> Vec<u8> {
 macro_rules! same_bytes {
     ($($name:ident: $ty:ty),*) => {$(
         proptest! {
+            #![proptest_config(ProptestConfig::with_cases(CASES))]
+
             #[test]
             fn $name(items in prop::collection::vec(any::<$ty>(), 0..600)) {
                 prop_assert_eq!(sliced(&items), per_item(&items));
@@ -51,6 +57,8 @@ same_bytes!(
 );
 
 proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES))]
+
     #[test]
     fn test_encode_slice_f32_bits_match_per_item_encode(bits in prop::collection::vec(any::<u32>(), 0..600)) {
         let items: Vec<f32> = bits.into_iter().map(f32::from_bits).collect();
