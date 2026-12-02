@@ -7,7 +7,7 @@
 use tessera_rl_pyffi::ffi::capi::{self, CResult, Gil, Mine, Ref};
 use tessera_rl_pyffi::ffi::module_def::{FunctionKw, FunctionRow};
 use tessera_rl_pyffi::ffi::object::{
-    Body, Method, MethodNoArgs, MethodRow, MethodTable, Release, TypeObject, TypeSpec,
+    Body, Method, MethodArg, MethodNoArgs, MethodRow, MethodTable, Release, TypeObject, TypeSpec,
 };
 
 use super::inner::Inner;
@@ -65,6 +65,19 @@ macro_rules! noargs {
     };
 }
 
+/// A method of one argument (`METH_O`), calling `$api(g, &Inner, arg)`.
+macro_rules! arg {
+    ($name:ident, $api:path) => {
+        struct $name;
+        impl MethodArg for $name {
+            type Body = EnvBody;
+            fn call<'py>(g: Gil<'py>, body: &EnvBody, arg: Ref<'py>) -> CResult<Mine<'py>> {
+                $api(g, body.guarded(g)?, arg)
+            }
+        }
+    };
+}
+
 /// A method with positional arguments, calling `$api(g, &Inner, args)`.
 macro_rules! varargs {
     ($name:ident, $api:path) => {
@@ -89,7 +102,7 @@ varargs!(RestoreAllM, api::restore_all);
 varargs!(RestorePoolM, api::restore_pool);
 varargs!(SendM, api::send);
 varargs!(ResetM, api::reset);
-varargs!(StepM, api::step);
+arg!(StepM, api::step);
 varargs!(SnapshotM, api::snapshot);
 varargs!(IllegalActionsM, api::illegal_actions);
 varargs!(StateHashM, api::state_hash);
@@ -147,7 +160,7 @@ static METHODS: MethodTable<EnvBody> = MethodTable::new(&[
         c"_xla_open($self, /)\n--\n\nRegisters this Env as an XLA FFI handle sharing its guard: (slot, generation) (tessera_rl.jax.ffi_handle).",
     ),
     MethodRow::varargs::<ResetM>(c"reset", c"reset($self, seed=None, ids=None, delivered=None, /)\n--\n\nreset(seed=None, ids=None)"),
-    MethodRow::varargs::<StepM>(c"step", c"step($self, actions, /)\n--\n\nstep(actions: bytes of int32)"),
+    MethodRow::arg::<StepM>(c"step", c"step($self, actions, /)\n--\n\nstep(actions: bytes of int32)"),
     MethodRow::varargs::<SnapshotM>(c"snapshot", c"snapshot($self, id, /)\n--\n\nsnapshot(id) -> bytes"),
     MethodRow::varargs::<IllegalActionsM>(
         c"illegal_actions",

@@ -21,9 +21,16 @@ name = "{{py_package}}"
 # The Tessera crates of a local checkout, by path.
 {{/path_deps}}
 {{^path_deps}}
+{{#caret}}
+# The Tessera crates with a caret requirement on the major.minor version of
+# the cargo-tessera that scaffolded this crate: their stable API holds
+# across a major version (ADR-0094). Keep all of them on the same version.
+{{/caret}}
+{{^caret}}
 # The Tessera crates at exactly the version of the cargo-tessera that
 # scaffolded this crate: the API is not stable before 1.0 and may change in
 # a minor release. Raise all of them together.
+{{/caret}}
 {{/path_deps}}
 [dependencies]
 tessera-rl-core = {{dep_core}}

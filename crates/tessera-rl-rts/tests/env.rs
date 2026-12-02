@@ -113,9 +113,9 @@ fn input(a: &[i32]) -> ActionInput<'_> {
 fn mirrored(c: &RtsConfig, s: &RtsState) -> RtsState {
     let g = Grid::new(c.size).unwrap();
     let mut m = *s;
-    for i in 0..UNIT_SLOTS {
+    for (i, unit) in s.units.iter().enumerate() {
         let j = (i + SIDE_SLOTS) % UNIT_SLOTS;
-        let mut u = s.units[i];
+        let mut u = *unit;
         if u.alive.get() {
             u.cell = g.mirror(u.cell);
         }
