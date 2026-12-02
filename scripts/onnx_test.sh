@@ -67,7 +67,7 @@ echo "onnx-test: mode $mode, container $image"
 cargo fetch --locked
 lib_dir=$(dirname "$lib")
 lib_name=$(basename "$lib")
-toolchain="1.99.1-$(uname -m)-unknown-linux-gnu"
+toolchain="1.100.1-$(uname -m)-unknown-linux-gnu"
 docker run --rm --pull never --network none --read-only \
   --cpus 2 --memory 4g --memory-swap 4g \
   --tmpfs /tmp:rw,exec,size=2g \

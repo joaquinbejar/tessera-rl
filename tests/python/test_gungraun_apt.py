@@ -27,10 +27,11 @@ def test_gungraun_apt_pins_the_baseline_glibc_and_valgrind():
     glibc, valgrind = _const("GLIBC"), _const("VALGRIND")
     assert f'glibc = "ldd (Debian GLIBC {glibc}) 2.41"' in ENV
     assert f'valgrind_package = "{valgrind}"' in ENV
-    # The last snapshot with the image's glibc: libc6-dbg deb13u5 entered the
-    # archive at 20261114T144101Z (snapshot.debian.org). Moving it is a
-    # reviewed change with a re-bless.
-    assert _const("SNAPSHOT") == "20261113T000000Z"
+    # A snapshot with the rust:1.100.1 image's glibc: libc6-dbg deb13u5
+    # entered the archive at 20261114T144101Z and is the newest of the
+    # 2.41-12 series (snapshot.debian.org, #828). Moving it is a reviewed
+    # change with a re-bless.
+    assert _const("SNAPSHOT") == "20261130T000000Z"
 
 
 def test_gungraun_apt_uses_only_the_snapshot_source():
@@ -96,12 +97,20 @@ def test_gungraun_apt_passes_on_the_pinned_versions(tmp_path):
     assert p.stdout.startswith("gungraun_apt: " + GOOD_LDD)
 
 
+# A version that is not the pin (the 1.99.1 image's glibc, before #828).
+WRONG = "2.41-12+deb13u4"
+
+
+def test_gungraun_apt_wrong_version_is_not_the_pin():
+    assert WRONG not in (_const("GLIBC"), _const("VALGRIND"))
+
+
 @pytest.mark.parametrize("pkg", [*GLIBC_PKGS, "valgrind"])
 def test_gungraun_apt_stops_when_an_installed_version_is_not_the_pin(tmp_path, pkg):
-    versions = dict(GOOD, **{pkg: "2.41-12+deb13u5"})
+    versions = dict(GOOD, **{pkg: WRONG})
     fake, log = _fakes(tmp_path, versions, GOOD_LDD)
     p = _run(tmp_path, fake)
-    assert p.returncode == 1 and f"{pkg} is 2.41-12+deb13u5 after the install" in p.stderr, p.stderr
+    assert p.returncode == 1 and f"{pkg} is {WRONG} after the install" in p.stderr, p.stderr
 
 
 @pytest.mark.parametrize("pkg", ["libc6-dev", "valgrind"])
@@ -113,7 +122,7 @@ def test_gungraun_apt_stops_with_a_message_when_a_package_is_missing(tmp_path, p
 
 
 def test_gungraun_apt_stops_when_ldd_is_not_the_pin(tmp_path):
-    fake, log = _fakes(tmp_path, GOOD, "ldd (Debian GLIBC 2.41-12+deb13u5) 2.41")
+    fake, log = _fakes(tmp_path, GOOD, f"ldd (Debian GLIBC {WRONG}) 2.41")
     p = _run(tmp_path, fake)
     assert p.returncode == 1 and "ldd reports" in p.stderr
 
