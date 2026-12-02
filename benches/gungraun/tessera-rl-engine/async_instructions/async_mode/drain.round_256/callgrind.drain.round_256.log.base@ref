@@ -8,20 +8,20 @@
 ==5954== For interactive control, run 'callgrind_control -h'.
 ==5954== 
 ==5954== Events    : Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
-==5954== Collected : 340743 60245 62925 205 565 362 164 2 84
+==5954== Collected : 332295 56405 61389 196 560 311 162 2 84
 ==5954== 
-==5954== I   refs:      340,743
-==5954== I1  misses:        205
-==5954== LLi misses:        164
+==5954== I   refs:      332,295
+==5954== I1  misses:        196
+==5954== LLi misses:        162
 ==5954== I1  miss rate:    0.06%
 ==5954== LLi miss rate:    0.05%
 ==5954== 
-==5954== D   refs:      123,170  (60,245 rd + 62,925 wr)
-==5954== D1  misses:        927  (   565 rd +    362 wr)
+==5954== D   refs:      117,794  (56,405 rd + 61,389 wr)
+==5954== D1  misses:        871  (   560 rd +    311 wr)
 ==5954== LLd misses:         86  (     2 rd +     84 wr)
-==5954== D1  miss rate:     0.8% (   0.9%   +    0.6%  )
+==5954== D1  miss rate:     0.7% (   1.0%   +    0.5%  )
 ==5954== LLd miss rate:     0.1% (   0.0%   +    0.1%  )
 ==5954== 
-==5954== LL refs:         1,132  (   770 rd +    362 wr)
-==5954== LL misses:         250  (   166 rd +     84 wr)
+==5954== LL refs:         1,067  (   756 rd +    311 wr)
+==5954== LL misses:         248  (   164 rd +     84 wr)
 ==5954== LL miss rate:      0.1% (   0.0%   +    0.1%  )

@@ -35,24 +35,36 @@ const THIS_VERSION: ToolVersion = ToolVersion {
 };
 
 impl ToolVersion {
-    /// Whether an env crate depends on the Tessera crates with a caret
-    /// requirement: from 1.0, when the stable API holds across a major
-    /// version (ADR-0094, #386). Before 1.0 it is pinned exactly.
+    /// Whether a scaffolded crate, env or host, depends on Tessera with a
+    /// caret requirement: from 1.0 (ADR-0094, #386). Before 1.0 it is
+    /// pinned exactly. The host kind follows the env kind (owner decision,
+    /// 2026-12-02), although its Rust API is excluded from the 1.x promise
+    /// (ADR-0094 item 3): its templates say so.
     #[must_use]
-    fn caret(self, kind: Kind) -> bool {
-        kind == Kind::Env && self.major != "0"
+    fn caret(self) -> bool {
+        self.major != "0"
     }
 
-    /// The version requirement of the Tessera crates for `kind`: a caret on
-    /// `major.minor` for an env crate from 1.0, otherwise exactly this
-    /// version. A host crate keeps the exact pin: tessera-rl-pyffi and host
-    /// protocol 1 are experimental (ADR-0062).
+    /// The version requirement of the Tessera crates: a caret on
+    /// `major.minor` from 1.0, otherwise exactly this version.
     #[must_use]
-    fn requirement(self, kind: Kind) -> String {
-        if self.caret(kind) {
+    fn requirement(self) -> String {
+        if self.caret() {
             format!("{}.{}", self.major, self.minor)
         } else {
             format!("={}", self.full)
+        }
+    }
+
+    /// The `tessera-rl` requirement of a host crate's wheel: from 1.0 the
+    /// compatible release `~=major.minor` (PEP 440, the caret's match),
+    /// otherwise exactly this version.
+    #[must_use]
+    fn python_requirement(self) -> String {
+        if self.caret() {
+            format!("tessera-rl~={}.{}", self.major, self.minor)
+        } else {
+            format!("tessera-rl=={}", self.full)
         }
     }
 }
@@ -188,7 +200,7 @@ fn plan_for(args: &NewArgs, cwd: &Path, version: ToolVersion) -> Result<Plan, To
         None => Source::Version,
     };
     let turns = args.turns;
-    let req = version.requirement(args.kind);
+    let req = version.requirement();
     let vars = Vars::default()
         .value("crate_name", args.name.clone())
         .value("py_package", package.clone())
@@ -214,10 +226,10 @@ fn plan_for(args: &NewArgs, cwd: &Path, version: ToolVersion) -> Result<Plan, To
         )
         .value("dep_num", source.dep(&req, "tessera-rl-num", ""))
         .value("dep_engine_env", source.dep(&req, "tessera-rl-engine", ""))
-        .value("py_tessera_req", source.python_requirement(version.full))
+        .value("py_tessera_req", source.python_requirement(version))
         .flag("snapshots", args.snapshots)
         .flag("path_deps", matches!(source, Source::Path(_)))
-        .flag("caret", version.caret(args.kind))
+        .flag("caret", version.caret())
         .flag("simultaneous", turns == Turns::Simultaneous)
         .flag("sequential", turns == Turns::Sequential)
         .flag("mixed", turns == Turns::Mixed)
@@ -262,10 +274,10 @@ impl Source {
         }
     }
 
-    /// The `tessera-rl` requirement of the wheel: exactly `full`.
-    fn python_requirement(&self, full: &str) -> String {
+    /// The `tessera-rl` requirement of the wheel, as `version` gives it.
+    fn python_requirement(&self, version: ToolVersion) -> String {
         match self {
-            Self::Version => format!("tessera-rl=={full}"),
+            Self::Version => version.python_requirement(),
             Self::Path(_) => "tessera-rl".to_owned(),
         }
     }
@@ -628,22 +640,24 @@ mod tests {
     };
 
     #[test]
-    fn test_tool_version_requirement_zero_major_is_exact_for_both_kinds() {
-        assert_eq!(V0.requirement(Kind::Env), "=0.3.0");
-        assert_eq!(V0.requirement(Kind::Host), "=0.3.0");
-        assert!(!V0.caret(Kind::Env));
+    fn test_tool_version_requirement_zero_major_is_exact() {
+        assert_eq!(V0.requirement(), "=0.3.0");
+        assert_eq!(V0.python_requirement(), "tessera-rl==0.3.0");
+        assert!(!V0.caret());
     }
 
     #[test]
-    fn test_tool_version_requirement_one_major_is_caret_for_env_only() {
-        assert_eq!(V1.requirement(Kind::Env), "1.0");
-        assert_eq!(V1.requirement(Kind::Host), "=1.0.2");
+    fn test_tool_version_requirement_one_major_is_caret_on_major_minor() {
+        assert_eq!(V1.requirement(), "1.0");
+        assert_eq!(V1.python_requirement(), "tessera-rl~=1.0");
+        assert!(V1.caret());
         let v14 = ToolVersion {
             full: "1.4.0",
             major: "1",
             minor: "4",
         };
-        assert_eq!(v14.requirement(Kind::Env), "1.4");
+        assert_eq!(v14.requirement(), "1.4");
+        assert_eq!(v14.python_requirement(), "tessera-rl~=1.4");
     }
 
     #[test]
@@ -691,14 +705,45 @@ mod tests {
         assert!(!readme.contains("pinned to exactly"), "{readme}");
     }
 
-    /// A host crate keeps the exact pin from 1.0 (ADR-0062).
+    /// Before 1.0 the host scaffold is today's, text included.
     #[test]
-    fn test_plan_host_one_major_keeps_the_exact_pin() {
+    fn test_plan_host_zero_major_keeps_the_exact_pin_and_text() {
+        let plan = plan_for(&args("grid"), Path::new("/work"), V0).unwrap();
+        let toml = file(&plan, "Cargo.toml");
+        assert_eq!(toml.matches("version = \"=0.3.0\"").count(), 5, "{toml}");
+        assert!(toml.contains(
+            "# The Tessera crates at exactly the version of the cargo-tessera that\n\
+             # scaffolded this crate: the host Rust API is excluded from the 1.x\n\
+             # stability promise (ADR-0094 item 3) and may change in a minor release.\n\
+             # Raise all of them together.\n"
+        ));
+        assert!(!toml.contains("caret"));
+        let readme = file(&plan, "README.md");
+        assert!(
+            readme.contains("The Tessera crates are pinned to exactly `=0.3.0`, the version\n")
+        );
+        assert!(!readme.contains("caret"));
+        assert!(file(&plan, "pyproject.toml").contains("\"tessera-rl==0.3.0\""));
+    }
+
+    /// From 1.0 the host scaffold follows the env one, a caret on
+    /// `major.minor`, and says that its Rust API may still change in a minor
+    /// release (#386).
+    #[test]
+    fn test_plan_host_one_major_uses_a_caret_on_major_minor() {
         let plan = plan_for(&args("grid"), Path::new("/work"), V1).unwrap();
         let toml = file(&plan, "Cargo.toml");
-        assert_eq!(toml.matches("version = \"=1.0.2\"").count(), 5, "{toml}");
-        assert!(file(&plan, "README.md").contains("pinned to exactly `=1.0.2`"));
-        assert!(file(&plan, "pyproject.toml").contains("tessera-rl==1.0.2"));
+        assert_eq!(toml.matches("version = \"1.0\"").count(), 5, "{toml}");
+        assert!(!toml.contains("\"="), "{toml}");
+        assert!(!toml.contains("at exactly the version"), "{toml}");
+        assert!(toml.contains("(ADR-0094 item 3)"), "{toml}");
+        let readme = file(&plan, "README.md");
+        assert!(readme.contains("required as `\"1.0\"`"), "{readme}");
+        assert!(readme.contains("(ADR-0094 item 3)"), "{readme}");
+        assert!(!readme.contains("pinned to exactly"), "{readme}");
+        let pyproject = file(&plan, "pyproject.toml");
+        assert!(pyproject.contains("\"tessera-rl~=1.0\""), "{pyproject}");
+        assert!(!pyproject.contains("=="), "{pyproject}");
     }
 
     /// The env kind's lints are the workspace's (REVIEW-design-r1): every
