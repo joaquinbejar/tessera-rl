@@ -180,6 +180,7 @@ the API is not stable, and any 0.x release may break it.
 
 ### Changed
 
+- `cargo tessera new --kind env` will depend on the Tessera crates with a caret requirement on the tool's `major.minor` (`"1.0"`) from 1.0 (ADR-0094, #386); before 1.0 the scaffold is unchanged, exact pins included. `--kind host` keeps the exact pin, since tessera-rl-pyffi and host protocol 1 are experimental (ADR-0062).
 - The gungraun instruction baseline is re-blessed for `classic::tag_pool_step` n256 (2939858 to 1588962, -45.95%), the effect of Tag's sparse observation window (#771), which merged without a re-bless; every other bench is unchanged within 0.5% (ADR-0059).
 - The `wheels` workflow's preflight runs on the xaskar runner instead of m4 (#787): every leg waits on its commit and time outputs, so a stopped m4 runner held the whole run (46167070408). macOS still builds on m4.
 - The `wheels` workflow's preflight no longer refuses while other runs of the repository are active or queued (#787, the owner's decision): it lists them in the log and never fails, and the jobs queue on their runners.
