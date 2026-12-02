@@ -72,6 +72,7 @@ pub(crate) mod dlpack;
 pub mod fork;
 pub mod gather;
 pub mod inner;
+pub(crate) mod int32_layout;
 pub mod module_def;
 pub mod object;
 pub mod registry;

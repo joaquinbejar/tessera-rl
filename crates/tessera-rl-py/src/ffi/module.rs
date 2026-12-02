@@ -349,7 +349,7 @@ impl FunctionNoArgs for InitFailsAfterRegister {
     }
 }
 
-const FUNCTION_COUNT: usize = if cfg!(feature = "test-hooks") { 53 } else { 46 };
+const FUNCTION_COUNT: usize = if cfg!(feature = "test-hooks") { 54 } else { 46 };
 
 static ROWS: [FunctionRow; FUNCTION_COUNT] = [
     FunctionRow::noargs::<Version>(c"version", c"version($module, /)\n--\n\nThe Tessera version."),
@@ -442,6 +442,8 @@ static ROWS: [FunctionRow; FUNCTION_COUNT] = [
     env_type::TEST_MAKERS[1],
     #[cfg(feature = "test-hooks")]
     env_type::TEST_MAKERS[2],
+    #[cfg(feature = "test-hooks")]
+    env_type::TEST_MAKERS[3],
     #[cfg(feature = "test-hooks")]
     FunctionRow::arg::<PendulumRewards>(
         c"_pendulum_rewards",
