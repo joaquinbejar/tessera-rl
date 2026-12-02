@@ -215,6 +215,10 @@ the API is not stable, and any 0.x release may break it.
 
 ### Fixed
 
+- The nightly Miri job finishes again (#854). Since 2026-11-25 it had run into its 6 h limit in `tessera-rl-core`, before reaching the engine, pyffi, simd and classic steps. The cause was tests added on 2026-11-24 that are slow under Miri:
+  - the 16 MiB asset input test (hours), now ignored under Miri with its reason; it runs natively;
+  - the per-type `encode_slice` proptests, the hash-sink sweeps and the other core proptests at 256 cases, now 8 or 16 cases and smaller sweeps under Miri. Every test keeps its Miri run, so `core::encoding` and `core::lane_field` stay covered;
+  - the job also gets `timeout-minutes: 90`.
 - `scripts/check_simd_disasm.py` finds the emitted assembly under both build layouts: cargo 1.100 writes it to `release/build/<crate>/<hash>/out` instead of `release/deps`, so the check found no file (#812).
 - `scripts/check_simd_disasm.py` no longer treats the integer entry points `run_*_lanes<GridLanes StepKernel>` as the float lane step: `run_avx2` is a prefix of `run_avx2_lanes`, so since GridLanes (#745) the float check expected packed `f64` multiplies in an integer kernel and failed the `clippy and test` jobs on every runner (#811).
 - The AlphaZero example's group kill also counts members that macOS's `ps` shows as exiting (the `E` flag, as `?E` or `?Es` while a SIGKILLed process tears down) as gone, checks once more when its confirmation window ends, and on an unconfirmed kill writes the leader's exit status and the group's remaining members with their `ps` state to stderr (#807 follow-up): the zombie-only rule of the previous fix still failed the macOS wheels job while a killed descendant was exiting.

@@ -82,6 +82,10 @@ fn test_asset_hash_is_xxh3_128_of_canonical_bytes() {
 }
 
 #[test]
+#[cfg_attr(
+    miri,
+    ignore = "allocates, decodes and hashes 16 MiB: hours under Miri (#854); a length check without unsafe, run natively"
+)]
 fn test_asset_input_over_cap_refused() {
     let big = vec![b' '; MAX_ASSET_INPUT + 1];
     assert_eq!(
