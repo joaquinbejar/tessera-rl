@@ -157,22 +157,22 @@ fn test_arena_pop_then_push_same_length_rollback_restores_list() {
     // ADR-0104 decision 6, worked case: pop X from list L, free Y of the
     // same length into L, roll back.
     let mut s = pool(16, 1, Eviction::Strict, Some(64));
-    let (x, _) = s.alloc_block(3).unwrap();
-    let (y, _) = s.alloc_block(3).unwrap();
-    let (z, _) = s.alloc_block(3).unwrap();
-    s.free_block(z, 3);
-    s.free_block(x, 3);
+    let (block_x, _) = s.alloc_block(3).unwrap();
+    let (block_y, _) = s.alloc_block(3).unwrap();
+    let (block_z, _) = s.alloc_block(3).unwrap();
+    s.free_block(block_z, 3);
+    s.free_block(block_x, 3);
     let lists = |s: &Pool| {
-        let mut v = Vec::new();
-        s.walk_lists(|len, first| v.push((len, first)));
-        v
+        let mut walked = Vec::new();
+        s.walk_lists(|len, first| walked.push((len, first)));
+        walked
     };
     let (before, hash, scalars) = (lists(&s), s.tree_hash(), s.list_scalars());
-    assert_eq!(before, vec![(3, x), (3, z)]);
+    assert_eq!(before, vec![(3, block_x), (3, block_z)]);
     s.begin();
-    assert_eq!(s.alloc_block(3).map(|(f, _)| f), Some(x));
-    s.free_block(y, 3);
-    assert_eq!(lists(&s), vec![(3, y), (3, z)]);
+    assert_eq!(s.alloc_block(3).map(|(f, _)| f), Some(block_x));
+    s.free_block(block_y, 3);
+    assert_eq!(lists(&s), vec![(3, block_y), (3, block_z)]);
     s.rollback();
     assert_eq!(lists(&s), before);
     assert_eq!(s.tree_hash(), hash);

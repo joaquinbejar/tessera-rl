@@ -419,17 +419,7 @@ where
                 found: root_bytes.len(),
             });
         }
-        let edge_capacity = check_edge_capacity(options.edge_capacity, actions)?;
-        let per_node =
-            Self::bytes_per_node_with(if edge_capacity.is_some() { 0 } else { actions }, stack);
-        let bytes = Self::bytes_with_edges(capacity, actions, options.edge_capacity, stack);
-        if bytes > options.budget_bytes {
-            return Err(SearchError::Budget {
-                bytes,
-                per_node,
-                budget: options.budget_bytes,
-            });
-        }
+        let edge_capacity = Self::check_budget(&options, actions, stack)?;
         scratch.reset_all(Reseed::Keep)?;
         let cap = idx(capacity);
         let agents = E::MAX_AGENTS;
@@ -596,6 +586,38 @@ where
         self.lists
             .as_ref()
             .and_then(|l| NonZeroU32::new(l.capacity))
+    }
+
+    /// Checks the edge capacity and the budget of `options` for `J =
+    /// actions` and `stack` bytes of frame stacks; returns the edge
+    /// capacity.
+    ///
+    /// # Errors
+    ///
+    /// [`SearchError::EdgeCapacity`] or [`SearchError::Budget`].
+    fn check_budget(
+        options: &SearchOptions,
+        actions: u32,
+        stack: usize,
+    ) -> Result<Option<u32>, SearchError> {
+        let edge_capacity = check_edge_capacity(options.edge_capacity, actions)?;
+        // With an edge capacity the edges are charged per arena entry.
+        let joints = if edge_capacity.is_some() { 0 } else { actions };
+        let per_node = Self::bytes_per_node_with(joints, stack);
+        let bytes = Self::bytes_with_edges(
+            options.capacity.get(),
+            actions,
+            options.edge_capacity,
+            stack,
+        );
+        if bytes > options.budget_bytes {
+            return Err(SearchError::Budget {
+                bytes,
+                per_node,
+                budget: options.budget_bytes,
+            });
+        }
+        Ok(edge_capacity)
     }
 
     /// The first arena entry of `slot`'s block: its region's start with
