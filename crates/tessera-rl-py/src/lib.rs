@@ -17,6 +17,9 @@
     reason = "CPython, PyO3 and NumPy are names in prose"
 )]
 
+#[cfg(feature = "test-hooks")]
+mod action_echo_probe;
+mod action_heads;
 mod api;
 mod async_api;
 mod batched;

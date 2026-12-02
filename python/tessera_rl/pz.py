@@ -106,13 +106,23 @@ ignored. A legal
 index that the mask marks illegal, such as a move into a full Connect Four
 column, is replaced by the environment's no-op; it is not an
 error.
+
+An environment with continuous heads, ``MultiBinary`` heads, or a ``Dict``
+or ``Tuple`` action space has that space as each agent's action space (a
+float32 ``Box`` for continuous heads), with the Gymnasium adapter's rules:
+discrete values are checked as above, continuous values are cast to float32
+(nearest) and clipped to the box in float32, and NaN raises ``ActionError``.
+Its observations carry ``action_mask`` only when the agent has exactly one
+discrete head; with several, their masks are in ``infos`` as above, when
+the environment has masks. Host environments with a continuous head are
+refused.
 """
 
 from __future__ import annotations
 
 import sys
 import warnings
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 from gymnasium import spaces
@@ -121,6 +131,7 @@ from pettingzoo.utils.conversions import parallel_to_aec_wrapper
 from pettingzoo.utils.wrappers import OrderEnforcingWrapper
 
 from tessera_rl import _envs, _flat, _host, _native, _render
+from tessera_rl._action_tree import ActionTree
 from tessera_rl._bounds import leaf_bound
 from tessera_rl._env import Env, _discrete_actions, _multi_actions, native_kwargs, refuse_device
 from tessera_rl.masks import head_views
@@ -196,7 +207,11 @@ def _host_pool(env_id: str, adapter: str, seed: int | None, kwargs: dict):
         if adapter not in declared:
             raise _undeclared(env_id, adapter, declared, layout["turns"])
         if layout["action_bounds"] is not None:
-            raise _native.ArgumentError(f"{env_id} has continuous actions; the PettingZoo adapter is discrete only")
+            # Host protocol 1 is unchanged: its continuous head is not
+            # offered here.
+            raise _native.ArgumentError(
+                f"{env_id} has continuous actions; the PettingZoo adapter takes discrete host environments only"
+            )
         env = Env(native)
     except BaseException:
         native.close()
@@ -234,8 +249,6 @@ def _native_pool(env_id: str, adapter: str, seed: int | None, kwargs: dict) -> t
     )
     probe = Env(maker(**options))
     try:
-        if probe.action_bounds is not None:
-            raise _native.ArgumentError(f"{env_id} has continuous actions; the PettingZoo adapter is discrete only")
         slots = [int(i) for i in np.flatnonzero(probe.reset().alive[0])]
     finally:
         probe.close()
@@ -256,6 +269,14 @@ def _exact_action(value, n: int) -> int:
     if not 0 <= action < n:
         raise _native.ActionError(f"action {action} is outside [0, {n})")
     return action
+
+
+class _Rows(NamedTuple):
+    """One agent's checked structured or continuous action: its int32
+    discrete row and float32 continuous row, each of shape ``(1, heads)``."""
+
+    discrete: np.ndarray
+    continuous: np.ndarray
 
 
 def relaxed_masks(row, mask_heads) -> tuple[np.ndarray, ...]:
@@ -391,25 +412,34 @@ class _Agents:
             lo, hi = leaf_bound(low, shape, dt), leaf_bound(high, shape, dt)
             leaves[name or "obs"] = spaces.Box(low=lo, high=hi, shape=tuple(shape), dtype=dt)
         self.nvec = tuple(env.action_nvec)
-        if len(self.nvec) > 1:
+        node = env._action_tree
+        #: Any action space but ``Discrete`` and ``MultiDiscrete``
+        #: (continuous heads, ``MultiBinary``, ``Dict``, ``Tuple``), checked
+        #: and clipped by its tree; ``None`` for those two.
+        self.tree = None if node[0] in ("discrete", "multi_discrete") else ActionTree(node)
+        if self.tree is not None:
+            self.action_space = self.tree.space()
+            # Several discrete heads: their masks in infos, when there are
+            # masks; one: its mask in the observation.
+            self.head_infos = len(self.nvec) > 1 and bool(env.mask_heads)
+            self.mask_obs = len(self.nvec) == 1
+        elif len(self.nvec) > 1:
             # The conditional masks are what an agent of a multi-head
             # environment acts on: one without masks is not supported.
             if not env.mask_heads:
                 raise _native.ArgumentError(f"{env_id} has several action heads and no masks; not supported")
             self.action_space = spaces.MultiDiscrete(np.asarray(self.nvec, dtype=np.int64))
+            self.head_infos, self.mask_obs = True, False
         else:
-            n = env.action_choices
-            leaves["action_mask"] = spaces.Box(low=0, high=1, shape=(n,), dtype=np.int8)
-            self.action_space = spaces.Discrete(n)
+            self.action_space = spaces.Discrete(env.action_choices)
+            self.head_infos, self.mask_obs = False, True
+        if self.mask_obs:
+            leaves["action_mask"] = spaces.Box(low=0, high=1, shape=(self.nvec[0],), dtype=np.int8)
         self.observation_space = spaces.Dict(leaves)
         self.last = None
         #: The privileged state space (``privileged_state=True``): one Box,
         #: several leaves flattened in layout order; ``None`` without it.
         self.state_space = _state_space(layout.get("state_leaves", ()))
-
-    @property
-    def multi(self) -> bool:
-        return len(self.nvec) > 1
 
     def state(self):
         """The privileged state of the one instance after the last call."""
@@ -434,7 +464,7 @@ class _Agents:
         (R2: nothing else), else empty. ``action_mask`` is the relaxed tuple
         (#311), ``action_masks`` the exact masks."""
         info = {}
-        if self.multi:
+        if self.head_infos:
             heads = self.head_masks(slot)
             relaxed = relaxed_masks(self.last.masks[0, slot], self.env.mask_heads)
             info = {"action_mask": relaxed, "action_masks": heads}
@@ -488,8 +518,14 @@ class _Agents:
         return {"refused": code != 0, "refuse_code": code}
 
     def check(self, value):
-        """One agent's action, checked: an index, or one per head."""
-        if not self.multi:
+        """One agent's action, checked: an index, one per head, or the rows
+        of a structured or continuous action (checked rows pass as they
+        are, so cycle buffering can check an action twice)."""
+        if self.tree is not None:
+            if isinstance(value, _Rows):
+                return value
+            return _Rows(*self.tree.rows(value, None))
+        if len(self.nvec) <= 1:
             return _exact_action(value, self.action_space.n)
         try:
             arr = np.asarray(value)
@@ -508,13 +544,34 @@ class _Agents:
             for name, arr in step.observations.items()
         }
         # A multi-head environment's conditional masks are in infos (see
-        # the module doc).
-        if not self.multi:
+        # the module doc); an environment without discrete heads has none.
+        if self.mask_obs:
             if step.masks is not None:
                 obs["action_mask"] = step.masks[0, slot].astype(np.int8)
             else:
-                obs["action_mask"] = np.ones(self.env.action_choices, dtype=np.int8)
+                obs["action_mask"] = np.ones(self.nvec[0], dtype=np.int8)
         return obs
+
+    def actions(self, checked: dict[int, Any]):
+        """``Env.step``'s actions for the one instance: each slot's checked
+        action, zeros in every other slot (never validated)."""
+        a = self.env.agents
+        if self.tree is None:
+            heads = (len(self.nvec),) if len(self.nvec) > 1 else ()
+            acts = np.zeros((1, a, *heads), dtype=np.int32)
+            for slot, action in checked.items():
+                acts[0, slot] = action
+            return acts
+        d = np.zeros((1, a, self.tree.discrete), dtype=np.int32)
+        c = np.zeros((1, a, self.tree.continuous), dtype=np.float32)
+        for slot, rows in checked.items():
+            d[0, slot], c[0, slot] = rows.discrete[0], rows.continuous[0]
+        if self.tree.continuous == 1:
+            # One continuous head: ``Env.step`` takes ``(rows, agents)``.
+            c = c.reshape(1, a)
+        if self.tree.discrete and self.tree.continuous:
+            return (d, c)
+        return c if self.tree.continuous else d
 
     def pending(self) -> bool:
         """Whether the instance waits for a reset: a host environment's
@@ -635,12 +692,8 @@ class TesseraParallelEnv(ParallelEnv):
         missing = [n for n in self.agents if n not in actions]
         if missing:
             raise _native.ActionError(f"no action for live agents {missing}")
-        checked = {name: self._a.check(actions[name]) for name in self.agents}
-        heads = (len(self._a.nvec),) if self._a.multi else ()
-        acts = np.zeros((1, self._a.env.agents, *heads), dtype=np.int32)
-        for name, action in checked.items():
-            acts[0, self._a.slot_of[name]] = action
-        self._a.last = self._a.env.step(acts)
+        checked = {self._a.slot_of[name]: self._a.check(actions[name]) for name in self.agents}
+        self._a.last = self._a.env.step(self._a.actions(checked))
         obs, rewards, terms, truncs, infos = {}, {}, {}, {}, {}
         for name in self.agents:
             slot = self._a.slot_of[name]
@@ -801,11 +854,9 @@ class TesseraAECEnv(AECEnv):
         if self.terminations[agent] or self.truncations[agent]:
             self._was_dead_step(action)
             return
-        checked = _exact_action(action, self._a.action_space.n)
+        checked = self._a.check(action)
         self._cumulative_rewards[agent] = 0.0
-        acts = np.zeros((1, self._a.env.agents), dtype=np.int32)
-        acts[0, self._a.slot_of[agent]] = checked
-        self._a.last = self._a.env.step(acts)
+        self._a.last = self._a.env.step(self._a.actions({self._a.slot_of[agent]: checked}))
         for name in self.agents:
             reward, terminated, truncated = self._a.flags(self._a.slot_of[name])
             self.rewards[name] = reward
