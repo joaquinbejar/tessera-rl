@@ -2882,6 +2882,9 @@ fn step_one<E: Environment, S>(
 
     header.engine_mut().episode_steps = t;
     let mut total = 0.0f32;
+    // Whether an agent event changed a slot's alive, acting or generation
+    // field this step; see `write_agent_masks` at the end.
+    let mut rows_changed = false;
     for (slot, row) in header.agents_mut().iter_mut().enumerate() {
         let k = i * a + slot;
         // Only a penalized illegal action changes the reward, so a kernel's
@@ -2918,6 +2921,7 @@ fn step_one<E: Environment, S>(
         if died {
             row.alive = Bool8::FALSE;
             row.acting = Bool8::FALSE;
+            rows_changed = true;
         }
         // Same-step slot reuse (SPEC 9.1): a spawn needs an empty slot that
         // did not die this step. Otherwise it is never applied: it is
@@ -2936,6 +2940,7 @@ fn step_one<E: Environment, S>(
                 // Generations count occupants modulo 2^32: an explicit,
                 // documented wrap (unreachable in practice).
                 row.generation = row.generation.wrapping_add(1);
+                rows_changed = true;
             }
         }
     }
@@ -2958,7 +2963,17 @@ fn step_one<E: Environment, S>(
     if let Some(end) = end {
         finish_episode(header, outputs, i, end, t, total);
     }
-    write_agent_masks(outputs, i, header);
+    // The alive, acting and generation rows already hold this instance's
+    // fields: every path that writes the fields outside a step (reset,
+    // restore, fork, import) rewrites the rows, nothing else writes them,
+    // and the output storage is not replaced after the first reset. Under
+    // `Simultaneous` turns `acting` only changes with a death or a spawn
+    // (`update_acting` returns early), so the rows are rewritten only when
+    // an agent event was applied; other turn structures recompute `acting`
+    // every step and always rewrite them (#817).
+    if rows_changed || E::TURNS != TurnStructure::Simultaneous {
+        write_agent_masks(outputs, i, header);
+    }
 }
 
 /// How an episode ended; both flags may be set.

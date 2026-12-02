@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+from collections.abc import Sequence
+from typing import Any
+
+import numpy as np
+
+def host_tree(nvec: Sequence[int], bounds: tuple[float, float] | None) -> tuple[Any, ...]: ...
+def wire(discrete: np.ndarray, continuous: np.ndarray) -> bytes | tuple[bytes, bytes]: ...
+
+class ActionTree:
+    node: tuple[Any, ...]
+    discrete: int
+    continuous: int
+    def __init__(self, node: tuple[Any, ...]) -> None: ...
+    def space(self) -> Any: ...
+    def rows(self, value: Any, batch: int | None) -> tuple[np.ndarray, np.ndarray]: ...

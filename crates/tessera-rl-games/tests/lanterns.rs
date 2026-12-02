@@ -54,8 +54,8 @@ fn test_lanterns_reset_deals_valid_hands_for_every_player_count() {
         assert_eq!(usize::from(s.next), hand * players as usize);
         assert_eq!((s.hints, s.fuses, s.final_turns), (MAX_HINTS, 3, NOT_FINAL));
         Lanterns::validate(&cfg(players), &s).unwrap();
-        for seat in 0..5 {
-            let held = s.hands[seat].iter().filter(|&&c| c != NO_CARD).count();
+        for (seat, cards) in s.hands.iter().enumerate() {
+            let held = cards.iter().filter(|&&c| c != NO_CARD).count();
             assert_eq!(held, if seat < players as usize { hand } else { 0 });
         }
     }

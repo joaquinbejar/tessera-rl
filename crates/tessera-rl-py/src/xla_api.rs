@@ -229,7 +229,7 @@ pub(crate) fn open<'py>(g: Gil<'py>, inner: &Inner) -> CResult<Mine<'py>> {
         let layout = ops.layout();
         Ok(if !layout.state_leaves.is_empty() {
             Some("the XLA FFI path exports no privileged state: make the Env without privileged_state")
-        } else if layout.action_bounds.is_some() {
+        } else if !layout.action_continuous.is_empty() {
             Some("the XLA FFI path supports discrete actions only")
         } else if ops.split().is_some() || ops.batched().is_some() {
             Some("the XLA FFI path supports Sync mode only")
