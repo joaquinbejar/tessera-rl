@@ -2,10 +2,10 @@
 #
 # Builds the wheels, anchors each installed wheel to the whole committed golden
 # fixtures and runs the Python suite against it (docs/reviews/pgo-wheels-design.md,
-# section 7). Linux x86-64 and aarch64 (glibc and musl) build with the `wheel`
-# profile (fat LTO, one codegen unit: W1; x86-64 by the owner's "Publicar W1",
-# aarch64 by #770); the other targets with the default release profile. No PGO,
-# no publishing.
+# section 7). Linux x86-64, Linux aarch64 (glibc and musl) and macOS aarch64
+# build with the `wheel` profile (fat LTO, one codegen unit: W1; x86-64 by the
+# owner's "Publicar W1", aarch64 Linux and macOS by #770); the other targets with
+# the default release profile. No PGO, no publishing.
 #
 # aarch64 Linux runs on a GitHub-hosted arm64 runner (issue #149, owner decision
 # of 2026-11-11): the self-hosted m4-linux-arm64 runner is itself a container
@@ -200,8 +200,10 @@ jobs:
 
   macos:
     needs: [preflight, linux]
-    name: W0 (aarch64-apple-darwin)
+    name: W1 (aarch64-apple-darwin)
     runs-on: [self-hosted, m4]
+    # W1 builds W0 too, for the comparison (wheel_job.sh): two wheels. In #770's
+    # macOS phase Q the two builds with their checks took about 14 minutes.
     timeout-minutes: 90
     env:
       WHEEL_RUN: ${{ github.workspace }}/.wheel-run
@@ -211,7 +213,7 @@ jobs:
       TESSERA_WHEEL_ORDERBOOK: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: scripts/wheel_job.sh aarch64-apple-darwin "" 63752a1919a3a4793173ec70f8f212621a7ce38ba6a246095984482f4de20f9f 60fbd5c8a1ed681845eea28d9d622fcde03c51e91a43465b64a1e17db1ed3472 release
+      - run: scripts/wheel_job.sh aarch64-apple-darwin "" 63752a1919a3a4793173ec70f8f212621a7ce38ba6a246095984482f4de20f9f 60fbd5c8a1ed681845eea28d9d622fcde03c51e91a43465b64a1e17db1ed3472 wheel
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -222,8 +224,10 @@ jobs:
             golden-report.json
             checks.json
             determinism.json
+            determinism-w0.json
+            compare.json
       - if: always()
-        run: rm -rf "$WHEEL_RUN" dist golden-report.json checks.json determinism.json
+        run: rm -rf "$WHEEL_RUN" dist golden-report.json checks.json determinism.json determinism-w0.json compare.json
 
   # musllinux_1_2 wheels (SPEC 20.1, #350). They carry the `onnx` feature like
   # every release wheel (ADR-0057 section 6): the extension is dynamically
