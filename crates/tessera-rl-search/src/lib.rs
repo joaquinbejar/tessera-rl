@@ -58,4 +58,6 @@ mod evict_diag_tests;
 #[cfg(test)]
 mod evict_tests;
 #[cfg(test)]
+mod journal_tests;
+#[cfg(test)]
 mod tests;
