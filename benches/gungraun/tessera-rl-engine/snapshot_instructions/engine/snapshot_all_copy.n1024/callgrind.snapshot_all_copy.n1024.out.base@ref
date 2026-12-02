@@ -1,7 +1,7 @@
 # callgrind format
 version: 1
 creator: callgrind-3.24.0
-pid: 5979
+pid: 5961
 cmd:  /__w/tessera-rl/tessera-rl/target/bench-gate/deps/snapshot_instructions-ea9fadd959f1a97f --gungraun-run d:d:000000 00000 00001 00000
 part: 1
 thread: 1
@@ -11,12 +11,12 @@ desc: I1 cache: 32768 B, 64 B, 8-way associative
 desc: D1 cache: 32768 B, 64 B, 8-way associative
 desc: LL cache: 8388608 B, 64 B, 16-way associative
 
-desc: Timerange: Basic block 0 - 545665
+desc: Timerange: Basic block 0 - 545278
 desc: Trigger: Program termination
 
 positions: line
 events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
-summary: 58264 16682 24866 6 1572 1571 6
+summary: 58288 16690 24874 5 1573 1571 5
 
 
 ob=/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
@@ -26,7 +26,7 @@ cob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/snapshot_instructions-ea9f
 cfi=???
 cfn=(below main)
 calls=1 0 
-0 58264 16682 24866 6 1572 1571 6
+0 58288 16690 24874 5 1573 1571 5
 
 ob=/usr/lib/x86_64-linux-gnu/libc.so.6
 fl=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
@@ -34,7 +34,7 @@ fn=memcpy@GLIBC_2.2.5
 211 2
 217 2
 218 2
-220 2 2
+220 2 2 0 0 1
 221 2
 222 2
 392 2
@@ -73,25 +73,25 @@ fn=memcpy@GLIBC_2.2.5
 492 1
 493 1
 494 1
-483 29 29
-484 29 29
-485 29 29
-486 29 29
-487 29
-488 29 0 29
-489 29 0 29
-490 29 0 29
-491 29 0 29
-492 29
-493 29
-494 29
+483 30 30
+484 30 30
+485 30 30
+486 30 30
+487 30
+488 30 0 30
+489 30 0 30
+490 30 0 30
+491 30 0 30
+492 30
+493 30
+494 30
 496 1 0 1
 497 1 0 1
 498 1 0 1
 499 1 0 1
 501 1 0 1
 505 1 1
-518 1 1 0 0 1
+518 1 1
 519 1 1
 521 1
 522 1 1
@@ -100,30 +100,30 @@ fn=memcpy@GLIBC_2.2.5
 527 1
 529 2
 535 1 1
-536 1 1
+536 1 1 0 0 1
 537 1 1
-538 1 1 0 0 1
+538 1 1
 539 1
 540 1 0 1 0 0 1
-541 1 0 1 0 0 1
-542 1 0 1
+541 1 0 1
+542 1 0 1 0 0 1
 543 1 0 1
 544 1
 545 1
 546 1
-535 29 29
-536 29 29
-537 29 29
-538 29 29 0 0 28
-539 29
-540 29 0 29
-541 29 0 29 0 0 29
-542 29 0 29
-543 29 0 29
-544 29
-545 29
-546 29
-548 1 0 1 0 0 1
+535 30 30
+536 30 30 0 0 29
+537 30 30
+538 30 30
+539 30
+540 30 0 30
+541 30 0 30
+542 30 0 30 0 0 30
+543 30 0 30
+544 30
+545 30
+546 30
+548 1 0 1
 549 1 0 1
 550 1 0 1
 551 1 0 1
@@ -136,72 +136,72 @@ cob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/snapshot_instructions-ea9f
 cfi=???
 cfn=main
 calls=1 0 
-58 58264 16682 24866 6 1572 1571 6
+58 58288 16690 24874 5 1573 1571 5
 
 fl=./csu/../csu/libc-start.c
 fn=__libc_start_main@@GLIBC_2.34
 cfi=./csu/../sysdeps/nptl/libc_start_call_main.h
 cfn=(below main)
 calls=1 29 
-360 58264 16682 24866 6 1572 1571 6
+360 58288 16690 24874 5 1573 1571 5
 
 ob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/snapshot_instructions-ea9fadd959f1a97f
 fl=???
+fn=std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
+cfn=snapshot_instructions::main
+calls=1 0 
+0 58288 16690 24874 5 1573 1571 5
+
+fn=std::rt::lang_start::<()>::{closure#0}
+cfn=std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
+calls=1 0 
+0 58288 16690 24874 5 1573 1571 5
+
+fn=std::rt::lang_start_internal
+cfn=std::rt::lang_start::<()>::{closure#0}
+calls=1 0 
+0 58288 16690 24874 5 1573 1571 5
+
+fn=snapshot_instructions::main
+cfn=snapshot_instructions::engine::__run
+calls=1 0 
+0 58288 16690 24874 5 1573 1571 5
+
+fn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
+0 12 4 3
+
+fn=snapshot_instructions::engine::__run
+cfn=snapshot_instructions::snapshot_all_copy::__run_n1024
+calls=1 0 
+0 58288 16690 24874 5 1573 1571 5
+
+fn=<tessera_rl_num::fp::FpGuard>::enter
+0 13 3 3
+
+fn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::guarded_ref<(), <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::snapshot_all::{closure#0}>::{closure#0}>::{closure#0}>
+0 57389 16400 24587 0 1537 1538
+
 fn=(below main)
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./csu/../csu/libc-start.c
 cfn=__libc_start_main@@GLIBC_2.34
 calls=1 242 
-0 58264 16682 24866 6 1572 1571 6
-
-fn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
-0 12 4 3
-
-fn=main
-cfn=std::rt::lang_start_internal
-calls=1 0 
-0 58264 16682 24866 6 1572 1571 6
-
-fn=snapshot_instructions::snapshot_all_copy::__run_n1024
-cfn=snapshot_instructions::snapshot_all_copy::__gungraun_wrapper_id_mod_n1024::n1024
-calls=1 0 
-0 58264 16682 24866 6 1572 1571 6
-
-fn=std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
-cfn=snapshot_instructions::main
-calls=1 0 
-0 58264 16682 24866 6 1572 1571 6
-
-fn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::guarded_ref<(), <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::snapshot_all::{closure#0}>::{closure#0}>::{closure#0}>
-0 57389 16400 24587 0 1537 1537
-
-fn=std::rt::lang_start::<()>::{closure#0}
-cfn=std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
-calls=1 0 
-0 58264 16682 24866 6 1572 1571 6
+0 58288 16690 24874 5 1573 1571 5
 
 fn=snapshot_instructions::snapshot_all_copy::__gungraun_wrapper_id_mod_n1024::n1024
 cfn=snapshot_instructions::snapshot_all_copy::__gungraun_wrapper_mod::snapshot_all_copy
 calls=1 0 
-0 58264 16682 24866 6 1572 1571 6
+0 58288 16690 24874 5 1573 1571 5
 
-fn=std::rt::lang_start_internal
-cfn=std::rt::lang_start::<()>::{closure#0}
+fn=main
+cfn=std::rt::lang_start_internal
 calls=1 0 
-0 58264 16682 24866 6 1572 1571 6
+0 58288 16690 24874 5 1573 1571 5
 
-fn=snapshot_instructions::main
-cfn=snapshot_instructions::engine::__run
+fn=snapshot_instructions::snapshot_all_copy::__run_n1024
+cfn=snapshot_instructions::snapshot_all_copy::__gungraun_wrapper_id_mod_n1024::n1024
 calls=1 0 
-0 58264 16682 24866 6 1572 1571 6
-
-fn=<tessera_rl_num::fp::FpGuard>::enter
-0 13 3 3
-
-fn=snapshot_instructions::engine::__run
-cfn=snapshot_instructions::snapshot_all_copy::__run_n1024
-calls=1 0 
-0 58264 16682 24866 6 1572 1571 6
+0 58288 16690 24874 5 1573 1571 5
 
 fn=snapshot_instructions::snapshot_all_copy::__gungraun_wrapper_mod::snapshot_all_copy
 0 13 1 7 2 0 0 2
@@ -209,16 +209,16 @@ cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
 cfn=memcpy@GLIBC_2.2.5
 calls=1 211 
-0 397 127 125
+0 409 131 129
 0 14 7 6 1 0 0 1
 cfn=<tessera_rl_num::fp::FpGuard>::enter
 calls=1 0 
 0 13 3 3
-0 4 0 1 1 0 0 1
+0 4 0 1
 cfn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::guarded_ref<(), <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::snapshot_all::{closure#0}>::{closure#0}>::{closure#0}>
 calls=1 0 
-0 57389 16400 24587 0 1537 1537
-0 3 1 2 0 1 1
+0 57389 16400 24587 0 1537 1538
+0 3 1 2 1 1 0 1
 cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
 calls=1 0 
 0 12 4 3
@@ -227,7 +227,7 @@ cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
 cfn=memcpy@GLIBC_2.2.5
 calls=1 211 
-0 395 127 125 0 32 32
-0 11 7 3 1 1 0 1
+0 407 131 129 0 33 32
+0 11 7 3 0 1
 
-totals: 58264 16682 24866 6 1572 1571 6
+totals: 58288 16690 24874 5 1573 1571 5
