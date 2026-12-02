@@ -39,6 +39,28 @@ trap 'rm -rf "$work"' EXIT
 gtmp="$work/grade-tmp"
 mkdir -p "$gtmp"
 grade() { TMPDIR="$gtmp" "$here/grade.sh" "$@"; }
+# A grade killed mid-run, with the cargo build it started: grade.sh leads its
+# own process group (setsid) and the whole group gets SIGKILL after 5 s.
+# `timeout -s KILL` signals grade.sh only on some systems (uutils), and the
+# orphaned build then keeps writing into the copy (#851). The copy is removed
+# once the group is gone.
+killed_grade() {
+    local pid n
+    TMPDIR="$gtmp" setsid "$here/grade.sh" "$@" > /dev/null 2>&1 &
+    pid=$!
+    sleep 5
+    if kill -0 "$pid" 2> /dev/null; then
+        [ "$(ps -o pgid= -p "$pid" | tr -d ' ')" = "$pid" ] || die "the killed grade does not lead its process group"
+        kill -KILL -- "-$pid" 2> /dev/null || true
+    fi
+    wait "$pid" 2> /dev/null || true
+    for n in $(seq 50); do
+        kill -0 -- "-$pid" 2> /dev/null || break
+        [ "$n" -lt 50 ] || die "the killed grade's process group outlived SIGKILL"
+        sleep 0.2
+    done
+    find "$gtmp" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+}
 # Grade copies directly under the outer temporary directory: one
 # "tmp.*/<crate dir>" per grade that kept the outer TMPDIR and did not finish.
 # Other users' directories there may be unreadable: find's status is ignored.
@@ -131,10 +153,8 @@ grade_twice() {
     cmp -s "$outs/$name.1" "$outs/$name.2" || die "$name: grade.sh output differs between runs"
     [ "$(tree "$d")" = "$before" ] || die "$name: grade.sh changed the graded crate"
     # A grade killed mid-run (the cargo build in progress) leaves it intact too.
-    TMPDIR="$gtmp" timeout -s KILL 5 "$here/grade.sh" "$d" "$sheet" > /dev/null 2>&1 || true
+    killed_grade "$d" "$sheet"
     [ "$(tree "$d")" = "$before" ] || die "$name: a killed grade.sh changed the graded crate"
-    # The killed grade's copy (about 340 MB): removed now, not at the end.
-    find "$gtmp" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
     sed 's/^/  /' "$outs/$name.1"
     ok "$name passes grade.sh ($sheet), byte-identical over two runs, crate unchanged (also when killed)"
 }
