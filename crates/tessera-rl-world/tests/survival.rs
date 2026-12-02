@@ -18,6 +18,12 @@
     clippy::many_single_char_names,
     clippy::large_types_passed_by_value,
     clippy::large_stack_arrays,
+    reason = "hand-built test states: fixed small coordinates and slots"
+)]
+// `allow`, not `expect`, and crate-level: clippy 1.100.1 no longer reports
+// this file's index loops as `needless_range_loop` while 1.99.1 does (#828),
+// and `clippy::allow_attributes` covers outer attributes only.
+#![allow(
     clippy::needless_range_loop,
     reason = "hand-built test states: fixed small coordinates and slots"
 )]
