@@ -8,20 +8,20 @@
 ==5981== For interactive control, run 'callgrind_control -h'.
 ==5981== 
 ==5981== Events    : Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
-==5981== Collected : 39350 7876 8394 426 12 160 341 0 31
+==5981== Collected : 43675 8955 8741 344 9 132 269 0 37
 ==5981== 
-==5981== I   refs:      39,350
-==5981== I1  misses:       426
-==5981== LLi misses:       341
-==5981== I1  miss rate:   1.08%
-==5981== LLi miss rate:   0.87%
+==5981== I   refs:      43,675
+==5981== I1  misses:       344
+==5981== LLi misses:       269
+==5981== I1  miss rate:   0.79%
+==5981== LLi miss rate:   0.62%
 ==5981== 
-==5981== D   refs:      16,270  (7,876 rd + 8,394 wr)
-==5981== D1  misses:       172  (   12 rd +   160 wr)
-==5981== LLd misses:        31  (    0 rd +    31 wr)
-==5981== D1  miss rate:    1.1% (  0.2%   +   1.9%  )
+==5981== D   refs:      17,696  (8,955 rd + 8,741 wr)
+==5981== D1  misses:       141  (    9 rd +   132 wr)
+==5981== LLd misses:        37  (    0 rd +    37 wr)
+==5981== D1  miss rate:    0.8% (  0.1%   +   1.5%  )
 ==5981== LLd miss rate:    0.2% (  0.0%   +   0.4%  )
 ==5981== 
-==5981== LL refs:          598  (  438 rd +   160 wr)
-==5981== LL misses:        372  (  341 rd +    31 wr)
-==5981== LL miss rate:     0.7% (  0.7%   +   0.4%  )
+==5981== LL refs:          485  (  353 rd +   132 wr)
+==5981== LL misses:        306  (  269 rd +    37 wr)
+==5981== LL miss rate:     0.5% (  0.5%   +   0.4%  )

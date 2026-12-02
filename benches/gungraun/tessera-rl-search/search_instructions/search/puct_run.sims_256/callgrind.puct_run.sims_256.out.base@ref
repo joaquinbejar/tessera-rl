@@ -11,22 +11,13 @@ desc: I1 cache: 32768 B, 64 B, 8-way associative
 desc: D1 cache: 32768 B, 64 B, 8-way associative
 desc: LL cache: 8388608 B, 64 B, 16-way associative
 
-desc: Timerange: Basic block 0 - 515619
+desc: Timerange: Basic block 0 - 562061
 desc: Trigger: Program termination
 
 positions: line
 events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
-summary: 2244452 485420 355688 12689 6648 6022 563 6 1826
+summary: 2361913 527461 372285 15338 6007 7177 503 7 1815
 
-
-ob=/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
-fl=???
-fn=0x000000000001d2c0
-cob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/search_instructions-2342893f12d16763
-cfi=???
-cfn=(below main)
-calls=1 0 
-0 2244452 485420 355688 12689 6648 6022 563 6 1826
 
 ob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/search_instructions-2342893f12d16763
 fl=???
@@ -35,39 +26,47 @@ cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./csu/../csu/libc-start.c
 cfn=__libc_start_main@@GLIBC_2.34
 calls=1 242 
-0 2244452 485420 355688 12689 6648 6022 563 6 1826
+0 2361913 527461 372285 15338 6007 7177 503 7 1815
 
-fn=<tessera_rl_engine::outputs::Outputs>::view_all
-0 7906 603 5494 235 33 122
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=69 211 
-0 5629 1541 1407 66 40 1 2
-0 2680 1206 1273 36 0 2
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=69 211 
-0 4891 1273 1139
-0 268 0 67
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=69 211 
-0 4891 1273 1139
-0 4891 2010 2680 8 0 13
+ob=/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+fl=???
+fn=0x000000000001d2c0
+cob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/search_instructions-2342893f12d16763
+cfi=???
+cfn=(below main)
+calls=1 0 
+0 2361913 527461 372285 15338 6007 7177 503 7 1815
+
+ob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/search_instructions-2342893f12d16763
+fl=???
+fn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::refresh_league
+0 1206 536 402 2
+
+fn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::restore_rows
+0 476 102 238 95 14 47
+cfn=<tessera_rl_num::fp::FpGuard>::enter
+calls=35 0 
+0 442 102 102
+0 204 0 68 31
+cfn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::guarded<(), <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::restore_all::{closure#0}>::{closure#0}>::{closure#0}>
+calls=35 0 
+0 434624 64498 113152 2349 146 1657 2
+0 102 34 68
+cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
+calls=35 0 
+0 408 136 102
+0 884 442 238 64 0 33
 
 fn=search_instructions::puct_run::__gungraun_wrapper_mod::puct_run
-0 7 1 4 2 0 0 2
+0 7 1 4 1 0 0 1
 cfn=<tessera_rl_num::fp::FpGuard>::enter
 calls=1 0 
-0 13 3 3 2
+0 13 3 3
 0 6 0 2
 cfn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_search::error::SearchError>, <tessera_rl_search::mcts::Mcts<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::run<search_instructions::Uniform>::{closure#0}>
 calls=1 0 
-0 2243396 485123 355395 12672 6587 5959 549 6 1768
-0 3 1 2 1 1 1
+0 2360492 527096 371975 15322 5941 7115 487 7 1755
+0 3 1 2 1 1 0 1
 cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
 calls=1 0 
 0 12 4 3
@@ -75,10 +74,10 @@ calls=1 0
 cfn=<tessera_rl_num::fp::FpGuard>::enter
 calls=1 0 
 0 13 3 3
-0 6 0 2 1 0 0 1
+0 6 0 2
 cfn=tessera_rl_num::fp::call_opaque::<core::result::Result<u32, tessera_rl_search::error::SearchError>, <tessera_rl_search::mcts::Mcts<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::select_action::{closure#0}>
 calls=1 0 
-0 208 22 18 8 4 2 8
+0 549 82 27 11 8 0 11
 0 3 1 2
 cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
 calls=1 0 
@@ -88,403 +87,57 @@ cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
 cfn=memcpy@GLIBC_2.2.5
 calls=1 211 
-0 733 239 237 0 55 59 0 0 58
-0 5 4
+0 757 247 245 0 55 61 0 0 60
+0 5 4 0 0 1
 
-fn=tessera_rl_engine::pool::clear_terminal
-0 11968 3264 1904 35 0 0 3
-
-fn=<tessera_rl_search::mcts::Mcts<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::remove_path_virtual_loss
-0 53 19 8 5 0 0 5
-
-fn=tessera_rl_num::fp::call_opaque::<core::result::Result<u32, tessera_rl_search::error::SearchError>, <tessera_rl_search::mcts::Mcts<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::select_action::{closure#0}>
-0 208 22 18 8 4 2 8
+fn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::write_block_priors
+0 95090 37008 16191 87 93 1141 7 0 1124
+cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::touch_node
+calls=257 0 
+0 6033 2870 1569 12 3 4 10 0 2
+0 3084 2313 257
 
 fn=std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
 cfn=search_instructions::main
 calls=1 0 
-0 2244452 485420 355688 12689 6648 6022 563 6 1826
+0 2361913 527461 372285 15338 6007 7177 503 7 1815
 
 fn=<tessera_rl_num::fp::FpGuard>::enter
-0 5096 1176 1176 2
+0 5096 1176 1176
 
 fn=core::ptr::drop_glue::<tessera_rl_engine::error::EngineError>
 0 8704 2048 512 99 1
 
-fn=tessera_rl_engine::pool::observe_rows::<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked, false>
-0 62304 7392 26664 465 0 7
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
-cfn=__memset_sse2_unaligned_erms
-calls=546 199 
-0 7920 528 1056
-0 12672 3696 3168 99
-cfn=tessera_rl_games::connect4::write_planes
-calls=546 0 
-0 174768 1584 44352 66
-0 27984 10296 5280 71
-
-fn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::finish_privileged
-0 1072 469 402 33
-
 fn=search_instructions::puct_run::__gungraun_wrapper_id_mod_sims_256::sims_256
 cfn=search_instructions::puct_run::__gungraun_wrapper_mod::puct_run
 calls=1 0 
-0 2244452 485420 355688 12689 6648 6022 563 6 1826
+0 2361913 527461 372285 15338 6007 7177 503 7 1815
 
-fn=<tessera_rl_search::stacks::Stacks>::load_from
-0 7616 1632 0 66 0 0 2
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=272 211 
-0 2720 272
+fn=tessera_rl_search::evaluator::validate_leaf
+0 144153 31806 5130 376 71 1 12 4
 
-fn=tessera_rl_search::pool::fill_legal
-0 11822 1542 3855 3 1 0 3
-cfn=<tessera_rl_core::space::joint::JointHeads>::decode
-calls=257 0 
-0 7967 1542 514 1 1 0 1
-0 15420 1542 7710
-cfn=<tessera_rl_core::space::joint::JointHeads>::decode
-calls=1542 0 
-0 47802 9252 3084
-0 121047 30583 1799 105 2 20 7
+fn=tessera_rl_num::fp::call_opaque::<(), <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::step_inner::{closure#5}>
+0 330 132 99 1
+cfn=tessera_rl_engine::pool::step_chunk_at::<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>
+calls=33 0 
+0 446672 62684 108883 2574 0 95 52
+0 132 66 33
 
-fn=<tessera_rl_search::mcts::Mcts<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::write_priors
-0 109996 43433 17733 7 966 1144 7 0 1124
-
-fn=<tessera_rl_games::connect4::Connect4 as tessera_rl_core::env::Environment>::step
-0 18216 2376 528 198 0 0 5
-
-fn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::commit_staged
-0 6779 2147 1420 165 44 61 5
-cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::touch_node
-calls=256 0 
-0 36608 13312 7936 363 662 626 9 0 576
-0 6400 2816 1792 34 0 0 2
-cfn=<tessera_rl_search::stacks::Stacks>::commit
-calls=256 0 
-0 9728 1792 0 99 0 0 3
-0 6656 1536 256 33 0 0 1
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=256 211 
-0 2560 768 512
-0 12808 4839 1792 69 39 55 5
+fn=tessera_rl_engine::pool::first_illegal_flat
+0 9504 1848 792 66 0 0 2
 
 fn=std::rt::lang_start::<()>::{closure#0}
 cfn=std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
 calls=1 0 
-0 2244452 485420 355688 12689 6648 6022 563 6 1826
+0 2361913 527461 372285 15338 6007 7177 503 7 1815
 
 fn=search_instructions::puct_run::__run_sims_256
 cfn=search_instructions::puct_run::__gungraun_wrapper_id_mod_sims_256::sims_256
 calls=1 0 
-0 2244452 485420 355688 12689 6648 6022 563 6 1826
-
-fn=tessera_rl_games::connect4::write_planes
-0 354832 3216 90048 77
-
-fn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::restore_rows
-0 476 102 238 34 22 35 2
-cfn=<tessera_rl_num::fp::FpGuard>::enter
-calls=34 0 
-0 442 102 102
-0 204 0 68 0 0 21
-cfn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::guarded<(), <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::restore_all::{closure#0}>::{closure#0}>::{closure#0}>
-calls=34 0 
-0 434624 64498 113152 2250 146 1589 68
-0 102 34 68 33 0 0 1
-cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
-calls=34 0 
-0 408 136 102
-0 884 442 238 66 0 0 2
-
-fn=tessera_rl_engine::pool::step_chunk_at::<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>
-0 495 99 231 33 0 0 1
-cfn=tessera_rl_engine::pool::clear_chunk
-calls=33 0 
-0 14454 2145 4290 43
-0 48444 11154 15345 564 0 0 20
-cfn=<tessera_rl_games::connect4::Connect4 as tessera_rl_core::env::Environment>::step
-calls=264 0 
-0 18216 2376 528 198 0 0 5
-0 15728 4624 2757 99 26 33 6
-cfn=tessera_rl_engine::pool::first_illegal_flat
-calls=215 0 
-0 7740 1505 645 27 0 0 2
-0 5939 2621 460 5 7 0 5
-cfn=tessera_rl_engine::pool::first_illegal_flat
-calls=49 0 
-0 1764 343 147 11
-0 12604 5642 1056 271 0 0 10
-cfn=<tessera_rl_games::connect4::Connect4 as tessera_rl_core::env::Environment>::acting
-calls=264 0 
-0 5052 626 0 80
-0 1848 1056 528
-cfn=<tessera_rl_games::connect4::Connect4 as tessera_rl_core::env::Environment>::acting
-calls=264 0 
-0 15012 958 0 52
-0 11352 4224 2376 133 0 0 5
-cfn=tessera_rl_engine::pool::observe_rows::<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked, false>
-calls=264 0 
-0 285648 23496 80520 701 0 7
-0 2376 1815 0 66 0 0 2
-
-fn=std::rt::lang_start_internal
-cfn=std::rt::lang_start::<()>::{closure#0}
-calls=1 0 
-0 2244452 485420 355688 12689 6648 6022 563 6 1826
-
-fn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_search::error::SearchError>, <tessera_rl_search::mcts::Mcts<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::run<search_instructions::Uniform>::{closure#0}>
-0 58 15 21 6 1 0 6
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=1 211 
-0 793 259 257 0 65 64 0 0 63
-0 256 64 33 14 4 0 14
-cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::actor
-calls=1 0 
-0 20 4 3 2 0 0 2
-0 165 61 59 13 1 12 13
-cfn=<tessera_rl_search::stacks::Stacks>::load_from
-calls=1 0 
-0 38 7 0 2 0 0 2
-0 28 0 7
-cfn=<tessera_rl_search::stacks::Stacks>::load_from
-calls=7 0 
-0 266 49
-0 28 1 1
-cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::restore_rows
-calls=1 0 
-0 12859 1921 3352 108 3 51 71
-0 65 27 15 8 6 1 8
-cfn=tessera_rl_search::pool::fill_legal
-calls=1 0 
-0 794 173 66 11 4 0 11
-0 342942 62948 5623 415 1313 4 31 0 2
-cfn=<tessera_rl_search::mcts::Mcts<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::remove_path_virtual_loss
-calls=1 0 
-0 53 19 8 5 0 0 5
-0 19 5 5 1 0 0 1
-cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::stage
-calls=1 0 
-0 40499 7667 8669 295 8 35 237 0 2
-0 480 128 160
-cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::stage
-calls=32 0 
-0 1327823 253249 281507 9111 826 3290 7
-0 23964 9637 5128 364 32 511 12 0 1
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=256 211 
-0 3072 768 512 0 0 6
-0 9651 2155 964 167 0 61 6
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
-cfn=__memset_sse2_unaligned_erms
-calls=33 199 
-0 621 65 130
-0 11734 3468 1288 198 5 0 6 1
-cfn=tessera_rl_search::evaluator::validate_leaf
-calls=256 0 
-0 71936 15872 2560 265 78
-0 5210 1511 198 132 0 0 4
-cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::commit_staged
-calls=33 0 
-0 81539 27210 13708 763 745 742 25 0 576
-0 86683 26689 4295 346 1101 0 26 1
-cfn=<tessera_rl_search::mcts::Mcts<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::write_priors
-calls=256 0 
-0 109568 43264 17664 0 965 1139 0 0 1120
-0 16640 5632 1536 165 0 0 5
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=256 211 
-0 3072 768 512
-0 6144 2304 2304 99 0 0 3
-cfn=tessera_rl_search::evaluator::validate_leaf
-calls=256 0 
-0 71936 15872 2560
-0 13640 3061 2167 159 1424 38 31
-cfn=tessera_rl_search::evaluator::validate_leaf
-calls=1 0 
-0 281 62 10 12 5 0 12 4
-0 89 18 4 4 0 0 4
-cfn=<tessera_rl_search::mcts::Mcts<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::write_priors
-calls=1 0 
-0 428 169 69 7 1 5 7 0 4
-0 2 1
-
-fn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::actor
-0 10260 2052 1539 2 199 4 2
-
-fn=tessera_rl_search::evaluator::validate_leaf
-0 144153 31806 5130 277 83 0 12 4
-
-fn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::stage
-0 16229 4787 908 70 19 25 6
-cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::actor
-calls=256 0 
-0 5120 1024 768 0 199 4
-0 7036 1966 1387 165 21 3 5 0 2
-cfn=<tessera_rl_search::stacks::Stacks>::load_from
-calls=264 0 
-0 10032 1848 0 64
-0 8003 3152 1617 66 159 367 2
-cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::restore_rows
-calls=33 0 
-0 424281 63393 110616 2275 165 1594 2
-0 7093 2023 1602 101 0 0 5
-cfn=<tessera_rl_core::space::joint::JointHeads>::decode
-calls=256 0 
-0 7936 1536 512 0 30
-0 16549 3939 33 133 0 0 5
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
-cfn=__memset_sse2_unaligned_erms
-calls=33 199 
-0 627 66 132 0 0 7
-0 8053 2806 297 99 0 0 3
-cfn=<tessera_rl_core::space::joint::JointHeads>::decode
-calls=264 0 
-0 8184 1584 528
-0 792 297 132 1 0 15 1
-cfn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::step
-calls=33 0 
-0 566730 100931 134392 5923 225 783 198
-0 4079 900 867 67 0 0 3
-cfn=<tessera_rl_num::fp::FpGuard>::enter
-calls=256 0 
-0 3328 768 768
-0 1536 0 256 33 0 0 1
-cfn=tessera_rl_num::fp::call_opaque::<core::result::Result<tessera_rl_engine::record::Record<tessera_rl_games::connect4::Connect4>, tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<tessera_rl_engine::record::Record<tessera_rl_games::connect4::Connect4>, tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::guarded_ref<tessera_rl_engine::record::Record<tessera_rl_games::connect4::Connect4>, <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::snapshot::{closure#0}>::{closure#0}>::{closure#0}>
-calls=256 0 
-0 27136 9216 8192 234 1
-0 768 256 512
-cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
-calls=256 0 
-0 3072 1024 768
-0 23040 9728 6912 40 0 481 8
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=256 211 
-0 2560 768 512 0 0 26
-0 1280 256 256 1 0 0 1
-cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::actor
-calls=256 0 
-0 5120 1024 768
-0 5888 3072 512 3 15 0 3
-cfn=tessera_rl_search::pool::fill_legal
-calls=256 0 
-0 203264 44288 16896 98 0 20
-0 586 264 33 33 0 0 1
-
-fn=search_instructions::main
-cfn=search_instructions::search::__run
-calls=1 0 
-0 2244452 485420 355688 12689 6648 6022 563 6 1826
-
-fn=<tessera_rl_games::connect4::Connect4 as tessera_rl_core::env::Environment>::acting
-0 20064 1584 0 132
-
-fn=<tessera_rl_core::space::joint::JointHeads>::decode
-0 71889 13914 4638 1 31 0 1
-
-fn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::step
-0 660 165 264 1 0 0 1
-cfn=<tessera_rl_num::fp::FpGuard>::enter
-calls=33 0 
-0 429 99 99
-0 198 0 66 1 0 0 1
-cfn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::guarded<(), <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::step::{closure#0}>::{closure#0}>::{closure#0}>
-calls=33 0 
-0 563529 99875 133402 5886 225 783 193
-0 99 33 66
-cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
-calls=33 0 
-0 396 132 99
-0 495 198 132 34 0 0 2
-cfn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::refresh_league
-calls=33 0 
-0 594 264 198
-0 330 165 66 1 0 0 1
-
-fn=tessera_rl_engine::pool::step_view
-0 363 33 198 33 0 0 1
-cfn=<tessera_rl_engine::outputs::Outputs>::view_all
-calls=33 0 
-0 15378 3894 6501 0 0 23
-0 1254 396 429 132 25 0 4
-
-fn=search_instructions::search::__run
-cfn=search_instructions::puct_run::__run_sims_256
-calls=1 0 
-0 2244452 485420 355688 12689 6648 6022 563 6 1826
-
-fn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::refresh_league
-0 1206 536 402 1
-
-fn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::touch_node
-0 23552 8960 6656 264 599 562 7 0 544
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=256 211 
-0 2560 768 512 0 63 64 0 0 32
-0 10496 3584 768 99 0 0 2
-
-fn=main
-cfn=std::rt::lang_start_internal
-calls=1 0 
-0 2244452 485420 355688 12689 6648 6022 563 6 1826
-
-fn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
-0 4704 1568 1176
-
-fn=tessera_rl_engine::pool::observe_rows::<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked, true>
-0 57936 7072 27744 432 0 92 14
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
-cfn=__memset_sse2_unaligned_erms
-calls=544 199 
-0 14144 1088 4352 0 31 600
-0 15232 5440 3264 66 0 0 2
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
-cfn=__memset_sse2_unaligned_erms
-calls=544 199 
-0 8160 544 1088 0 0 3
-0 13056 4896 2176 67 0 0 3
-cfn=tessera_rl_games::connect4::write_planes
-calls=544 0 
-0 180064 1632 45696 11
-0 32640 14416 5440 264 0 0 8
-
-fn=tessera_rl_num::fp::call_opaque::<(), <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::step_inner::{closure#5}>
-0 330 132 99 33
-cfn=tessera_rl_engine::pool::step_chunk_at::<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>
-calls=33 0 
-0 446672 62684 108883 2283 33 40 56
-0 132 66 33
-
-fn=tessera_rl_engine::pool::first_illegal_flat
-0 9504 1848 792 38 0 0 2
+0 2361913 527461 372285 15338 6007 7177 503 7 1815
 
 fn=tessera_rl_engine::pool::clear_chunk
-0 693 132 264 34
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
-cfn=__memset_sse2_unaligned_erms
-calls=35 199 
-0 396 33 66
-0 198 99 33 1
+0 693 132 264 67
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
@@ -496,7 +149,7 @@ cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
 calls=35 199 
 0 396 33 66
-0 198 99 33 1
+0 198 99 33 33
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
@@ -508,49 +161,55 @@ cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
 calls=35 199 
 0 396 33 66
-0 231 99 33 1
+0 198 99 33 33
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
+cfn=__memset_sse2_unaligned_erms
+calls=35 199 
+0 396 33 66
+0 231 99 33
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
 calls=35 199 
 0 627 66 132
-0 264 99 33 2
+0 264 99 33 1
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
 calls=35 199 
 0 396 33 66
-0 759 198 33 1
+0 759 198 33 33
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
 calls=35 199 
 0 5346 66 2772
-0 429 297 33 1
+0 429 297 33 33
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
 calls=35 199 
 0 429 33 66
-0 198 99 33
+0 198 99 33 33
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
 calls=35 199 
 0 429 33 66
-0 231 99 33 1
+0 231 99 33
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
+cfn=__memset_sse2_unaligned_erms
+calls=35 199 
+0 396 33 66
+0 198 99 33 33
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
 calls=35 199 
 0 396 33 66
 0 198 99 33
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
-cfn=__memset_sse2_unaligned_erms
-calls=35 199 
-0 396 33 66
-0 198 99 33 1
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
@@ -558,78 +217,26 @@ calls=35 199
 0 396 33 66
 0 66 33
 
-fn=tessera_rl_num::fp::call_opaque::<(), <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::reobserve<core::ops::range::Range<usize>>::{closure#0}>
-0 714 238 408 66 29 16 2
-cfn=<tessera_rl_engine::outputs::Outputs>::view_all
-calls=34 0 
-0 15778 4012 6698 345 73 115 2
-0 2244 238 374 35 0 0 3
-cfn=tessera_rl_engine::pool::observe_rows::<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked, true>
-calls=272 0 
-0 321232 35088 89760 840 31 695 27
-0 5168 2176 272 66 13 0 2
-cfn=tessera_rl_engine::pool::clear_instance
-calls=272 0 
-0 54128 11696 7888 299 0 225 11
-0 816 272 272
-cfn=tessera_rl_engine::pool::clear_terminal
-calls=272 0 
-0 11968 3264 1904 35 0 0 3
-0 9520 3774 1632 67 0 47 3
+fn=<tessera_rl_core::space::joint::JointHeads>::decode
+0 71889 13914 4638 33 4
 
-fn=tessera_rl_engine::pool::clear_instance
-0 7616 1088 1632 101 0 0 5
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
-cfn=__memset_sse2_unaligned_erms
-calls=272 199 
-0 4624 272 544 0 0 25
-0 3536 816 272 33 0 0 1
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
-cfn=__memset_sse2_unaligned_erms
-calls=272 199 
-0 3536 272 544 0 0 19
-0 10064 5440 1904 132 0 79 4
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
-cfn=__memset_sse2_unaligned_erms
-calls=272 199 
-0 4624 272 544 0 0 28
-0 1904 816 272
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
-cfn=__memset_sse2_unaligned_erms
-calls=272 199 
-0 4624 272 544 0 0 25
-0 1904 816 272 33 0 0 1
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
-cfn=__memset_sse2_unaligned_erms
-calls=272 199 
-0 4624 272 544 0 0 31
-0 1904 816 272
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
-cfn=__memset_sse2_unaligned_erms
-calls=272 199 
-0 4624 272 544 0 0 18
-0 544 272
+fn=<tessera_rl_search::mcts::Mcts<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::remove_path_virtual_loss
+0 102 28 8 9 0 0 9
 
 fn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::guarded<(), <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::step::{closure#0}>::{closure#0}>::{closure#0}>
-0 28016 7653 1963 404 5 203 20
+0 28016 7653 1963 643 16 99 22
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
 cfn=memcpy@GLIBC_2.2.5
 calls=49 211 
 0 490 49
-0 9044 3285 1007 167 0 0 7
+0 9044 3285 1007 139 0 0 5
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
 cfn=memcpy@GLIBC_2.2.5
 calls=215 211 
-0 2580 645 430 1 0 3
-0 3655 1720 215 26 0 0 1
+0 2580 645 430 0 0 12
+0 3655 1720 215 56 0 0 2
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
 cfn=memcpy@GLIBC_2.2.5
@@ -641,7 +248,7 @@ cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
 calls=49 199 
 0 735 49 98
-0 6162 2025 313 107 0 0 5
+0 6162 2025 313 68 0 0 4
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
 cfn=memcpy@GLIBC_2.2.5
@@ -653,88 +260,499 @@ cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
 calls=215 199 
 0 3225 215 430
-0 5256 2182 33 166 0 0 6
+0 5256 2182 33 193 0 0 7
 cfn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::finish_privileged
 calls=33 0 
 0 528 231 198
-0 5544 1518 1122 400 162 31 16
+0 5544 1518 1122 367 33 0 15
 cfn=tessera_rl_engine::pool::step_view
 calls=33 0 
-0 16995 4323 7128 165 25 23 5
-0 8481 4257 4125 929 0 372 32
+0 16995 4323 7128 165 9 29 5
+0 8481 4257 4125 735 5 346 31
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
 cfn=memcpy@GLIBC_2.2.5
 calls=33 211 
 0 2805 759 693
-0 9372 4587 4653 965 0 79 36
+0 9372 4587 4653 962 0 96 36
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
 cfn=memcpy@GLIBC_2.2.5
 calls=33 211 
 0 2805 759 693
-0 990 396 528 35 0 32 3
+0 990 396 528 99 0 0 3
 cfn=<tessera_rl_num::fp::FpGuard>::enter
 calls=33 0 
 0 429 99 99
-0 132 0 66
+0 132 0 66 33 0 0 1
 cfn=tessera_rl_num::fp::call_opaque::<(), <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::step_inner::{closure#5}>
 calls=33 0 
-0 447134 62882 109015 2316 33 40 56
-0 99 33 66 33 0 0 1
+0 447134 62882 109015 2575 0 95 52
+0 99 33 66
 cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
 calls=33 0 
 0 396 132 99
 0 4323 990 66 132 0 0 4
 
+fn=std::rt::lang_start_internal
+cfn=std::rt::lang_start::<()>::{closure#0}
+calls=1 0 
+0 2361913 527461 372285 15338 6007 7177 503 7 1815
+
+fn=tessera_rl_num::fp::call_opaque::<core::result::Result<tessera_rl_engine::record::Record<tessera_rl_games::connect4::Connect4>, tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<tessera_rl_engine::record::Record<tessera_rl_games::connect4::Connect4>, tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::guarded_ref<tessera_rl_engine::record::Record<tessera_rl_games::connect4::Connect4>, <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::snapshot::{closure#0}>::{closure#0}>::{closure#0}>
+0 5888 1280 3072 2
+cfn=core::ptr::drop_glue::<tessera_rl_engine::error::EngineError>
+calls=257 0 
+0 4352 1024 256 99 1
+0 6400 2816 2560 34
+cfn=core::ptr::drop_glue::<tessera_rl_engine::error::EngineError>
+calls=257 0 
+0 4352 1024 256
+0 6144 3072 2048 66
+
+fn=tessera_rl_num::fp::call_opaque::<core::result::Result<u32, tessera_rl_search::error::SearchError>, <tessera_rl_search::mcts::Mcts<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::select_action::{closure#0}>
+0 549 82 27 11 8 0 11
+
+fn=search_instructions::main
+cfn=search_instructions::search::__run
+calls=1 0 
+0 2361913 527461 372285 15338 6007 7177 503 7 1815
+
+fn=<tessera_rl_engine::outputs::Outputs>::view_all
+0 7906 603 5494 260 38 231
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=70 211 
+0 5629 1541 1407 98 34 11 2
+0 2680 1206 1273 65 5 25
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=70 211 
+0 4891 1273 1139
+0 268 0 67
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=70 211 
+0 4891 1273 1139 0 0 3
+0 4891 2010 2680 101 0 8
+
+fn=tessera_rl_engine::pool::observe_rows::<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked, true>
+0 57936 7072 27744 358 0 96
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
+cfn=__memset_sse2_unaligned_erms
+calls=560 199 
+0 14144 1088 4352 0 26 659
+0 15232 5440 3264 32
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
+cfn=__memset_sse2_unaligned_erms
+calls=560 199 
+0 8160 544 1088 0 0 2
+0 13056 4896 2176 95
+cfn=tessera_rl_games::connect4::write_planes
+calls=560 0 
+0 180064 1632 45696 70
+0 32640 14416 5440 195
+
+fn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::actor
+0 10260 2052 1539 0 198 13
+
+fn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_search::error::SearchError>, <tessera_rl_search::mcts::Mcts<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::run<search_instructions::Uniform>::{closure#0}>
+0 582 129 55 18 2 0 18
+cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::actor
+calls=1 0 
+0 20 4 3
+0 166 61 59 13 0 12 13
+cfn=<tessera_rl_search::stacks::Stacks>::load_from
+calls=1 0 
+0 38 7 0 3 0 0 2
+0 28 0 7
+cfn=<tessera_rl_search::stacks::Stacks>::load_from
+calls=7 0 
+0 266 49
+0 28 1 1
+cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::restore_rows
+calls=1 0 
+0 12859 1921 3352 32 1 30
+0 28 11 6 5 0 0 5
+cfn=tessera_rl_search::pool::fill_legal
+calls=1 0 
+0 794 173 66 0 1
+0 133 47 36 14 7 3 14 1
+cfn=tessera_rl_search::evaluator::validate_leaf
+calls=1 0 
+0 281 62 10 12 5 0 12 4
+0 21 7 4 2 0 0 2
+cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::write_block_priors
+calls=1 0 
+0 527 207 97 19 9 9 17 0 6
+0 280930 62248 6329 869 1619 4 37 0 2
+cfn=<tessera_rl_search::mcts::Mcts<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::remove_path_virtual_loss
+calls=1 0 
+0 102 28 8 9 0 0 9
+0 21 6 5 2 0 0 2
+cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::stage
+calls=1 0 
+0 40962 7847 8664 295 4 32 239 0 2
+0 544 128 160 32
+cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::stage
+calls=32 0 
+0 1344039 259459 281322 10614 677 3421 6
+0 23997 9637 5128 250 31 495 12 0 1
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=256 211 
+0 3072 768 512 0 0 4
+0 9651 2155 964 134 0 70 6
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
+cfn=__memset_sse2_unaligned_erms
+calls=33 199 
+0 621 65 130
+0 11990 3468 1288 165 26 0 5 1
+cfn=tessera_rl_search::evaluator::validate_leaf
+calls=256 0 
+0 71936 15872 2560 364 64 1
+0 5499 1511 231 133 0 0 5
+cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::commit_staged
+calls=33 0 
+0 225634 61770 28812 1292 947 1838 24 0 624
+0 109809 29895 5193 728 1069 0 28 1
+cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::write_block_priors
+calls=256 0 
+0 103680 41984 17920 80 87 1136 0 0 1120
+0 16896 5632 1536 108 2 25 5
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=256 211 
+0 3072 768 512 0 0 1
+0 6400 2304 2048 41 0 0 2
+cfn=tessera_rl_search::evaluator::validate_leaf
+calls=256 0 
+0 71936 15872 2560 0 2
+0 13930 3000 2397 88 1388 34 24
+
+fn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::commit_staged
+0 11866 3427 2700 197 42 50 6 0 16
+cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::touch_node
+calls=256 0 
+0 37120 13824 8448 203 669 686 0 0 608
+0 6400 2816 1792 66 4 0 2
+cfn=<tessera_rl_search::stacks::Stacks>::commit
+calls=256 0 
+0 9728 1792 0 66 0 0 2
+0 6912 1792 256 66 0 0 2
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=256 211 
+0 2560 768 512
+0 21760 4096 2304 165 160 0 5
+cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::set_block
+calls=256 0 
+0 104704 26880 11520 330 33 1040 1
+0 1024 0 256
+cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::edge_mut
+calls=256 0 
+0 19200 5120 768 133 39 0 5
+0 4360 1255 256 66 0 62 1
+
+fn=search_instructions::search::__run
+cfn=search_instructions::puct_run::__run_sims_256
+calls=1 0 
+0 2361913 527461 372285 15338 6007 7177 503 7 1815
+
+fn=tessera_rl_engine::pool::observe_rows::<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked, false>
+0 62304 7392 26664 431 0 45
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
+cfn=__memset_sse2_unaligned_erms
+calls=546 199 
+0 7920 528 1056
+0 12672 3696 3168 132 0 17
+cfn=tessera_rl_games::connect4::write_planes
+calls=546 0 
+0 174768 1584 44352
+0 27984 10296 5280 166
+
+fn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::finish_privileged
+0 1072 469 402 33
+
+fn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::touch_node
+0 31838 11557 10268 113 609 628 8 0 578
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=257 211 
+0 2570 771 514 0 63 62 0 0 32
+0 14633 7182 771 102 0 0 2
+
+fn=tessera_rl_num::fp::call_opaque::<(), <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::reobserve<core::ops::range::Range<usize>>::{closure#0}>
+0 714 238 408 66 0 18
+cfn=<tessera_rl_engine::outputs::Outputs>::view_all
+calls=35 0 
+0 15778 4012 6698 524 77 252 2
+0 2244 238 374 66
+cfn=tessera_rl_engine::pool::observe_rows::<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked, true>
+calls=280 0 
+0 321232 35088 89760 750 26 757
+0 5168 2176 272 32 27
+cfn=tessera_rl_engine::pool::clear_instance
+calls=280 0 
+0 54128 11696 7888 358 15 193
+0 816 272 272
+cfn=tessera_rl_engine::pool::clear_terminal
+calls=280 0 
+0 11968 3264 1904 7
+0 9520 3774 1632 32 0 66
+
+fn=tessera_rl_engine::pool::clear_instance
+0 7616 1088 1632 159
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
+cfn=__memset_sse2_unaligned_erms
+calls=280 199 
+0 4624 272 544 0 0 25
+0 3536 816 272 32
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
+cfn=__memset_sse2_unaligned_erms
+calls=280 199 
+0 3536 272 544 0 0 30
+0 10064 5440 1904 128 15 52
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
+cfn=__memset_sse2_unaligned_erms
+calls=280 199 
+0 4624 272 544 0 0 16
+0 1904 816 272
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
+cfn=__memset_sse2_unaligned_erms
+calls=280 199 
+0 4624 272 544 0 0 13
+0 1904 816 272 32
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
+cfn=__memset_sse2_unaligned_erms
+calls=280 199 
+0 4624 272 544 0 0 28
+0 1904 816 272
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
+cfn=__memset_sse2_unaligned_erms
+calls=280 199 
+0 4624 272 544 0 0 29
+0 544 272 0 7
+
+fn=<tessera_rl_games::connect4::Connect4 as tessera_rl_core::env::Environment>::step
+0 18216 2376 528 198 0 0 5
+
+fn=main
+cfn=std::rt::lang_start_internal
+calls=1 0 
+0 2361913 527461 372285 15338 6007 7177 503 7 1815
+
+fn=tessera_rl_games::connect4::write_planes
+0 354832 3216 90048 70
+
+fn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::guarded<(), <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::restore_all::{closure#0}>::{closure#0}>::{closure#0}>
+0 8466 2278 2244 223 1 339
+cfn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::reobserve::<core::ops::range::Range<usize>>
+calls=35 0 
+0 423982 61302 110228 1963 145 1286 2
+0 136 34 34 32
+cfn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::refresh_league
+calls=35 0 
+0 612 272 204 2
+0 170 0 102
+cfn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::finish_privileged
+calls=35 0 
+0 544 238 204 33
+0 714 374 136 96 0 32
+
+fn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::reobserve::<core::ops::range::Range<usize>>
+0 986 34 646 96
+cfn=<tessera_rl_num::fp::FpGuard>::enter
+calls=35 0 
+0 442 102 102
+0 136 0 68
+cfn=tessera_rl_num::fp::call_opaque::<(), <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::reobserve<core::ops::range::Range<usize>>::{closure#0}>
+calls=35 0 
+0 421568 60758 109208 1835 145 1286 2
+0 102 34 68 32
+cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
+calls=35 0 
+0 408 136 102
+0 340 238 34
+
+fn=tessera_rl_engine::pool::step_chunk_at::<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>
+0 495 99 231 33 0 0 1
+cfn=tessera_rl_engine::pool::clear_chunk
+calls=33 0 
+0 14454 2145 4290 266
+0 48444 11154 15345 532 0 0 20
+cfn=<tessera_rl_games::connect4::Connect4 as tessera_rl_core::env::Environment>::step
+calls=264 0 
+0 18216 2376 528 198 0 0 5
+0 15728 4624 2757 159 0 33 5
+cfn=tessera_rl_engine::pool::first_illegal_flat
+calls=215 0 
+0 7740 1505 645 52 0 0 2
+0 5939 2621 460 48 0 0 4
+cfn=tessera_rl_engine::pool::first_illegal_flat
+calls=49 0 
+0 1764 343 147 14
+0 12604 5642 1056 212 0 0 8
+cfn=<tessera_rl_games::connect4::Connect4 as tessera_rl_core::env::Environment>::acting
+calls=264 0 
+0 5052 626 0 80
+0 1848 1056 528
+cfn=<tessera_rl_games::connect4::Connect4 as tessera_rl_core::env::Environment>::acting
+calls=264 0 
+0 15012 958 0 52
+0 11352 4224 2376 133 0 0 5
+cfn=tessera_rl_engine::pool::observe_rows::<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked, false>
+calls=264 0 
+0 285648 23496 80520 729 0 62
+0 2376 1815 0 66 0 0 2
+
 fn=<tessera_rl_search::stacks::Stacks>::commit
-0 7168 1536 0 99 0 0 3
+0 7168 1536 0 66 0 0 2
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
 cfn=memcpy@GLIBC_2.2.5
 calls=256 211 
 0 2560 256
 
-fn=tessera_rl_num::fp::call_opaque::<core::result::Result<tessera_rl_engine::record::Record<tessera_rl_games::connect4::Connect4>, tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<tessera_rl_engine::record::Record<tessera_rl_games::connect4::Connect4>, tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::guarded_ref<tessera_rl_engine::record::Record<tessera_rl_games::connect4::Connect4>, <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::snapshot::{closure#0}>::{closure#0}>::{closure#0}>
-0 5888 1280 3072 3
-cfn=core::ptr::drop_glue::<tessera_rl_engine::error::EngineError>
-calls=257 0 
-0 4352 1024 256 99 1
-0 6400 2816 2560 66
-cfn=core::ptr::drop_glue::<tessera_rl_engine::error::EngineError>
-calls=257 0 
-0 4352 1024 256
-0 6144 3072 2048 66
+fn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
+0 4704 1568 1176
 
-fn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::guarded<(), <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::restore_all::{closure#0}>::{closure#0}>::{closure#0}>
-0 8466 2278 2244 199 0 351 7
-cfn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::reobserve::<core::ops::range::Range<usize>>
-calls=34 0 
-0 423982 61302 110228 1885 146 1189 57
-0 136 34 34 33 0 0 1
-cfn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::refresh_league
-calls=34 0 
-0 612 272 204 1
-0 170 0 102 33 0 32 1
-cfn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::finish_privileged
-calls=34 0 
-0 544 238 204 33
-0 714 374 136 66 0 17 2
+fn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::set_block
+0 94208 21760 9472 297 33 1040 1
+cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::touch_node
+calls=258 0 
+0 5888 2816 1536
+0 4608 2304 512 33
 
-fn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::reobserve::<core::ops::range::Range<usize>>
-0 986 34 646 99 0 63 3
+fn=tessera_rl_engine::pool::clear_terminal
+0 11968 3264 1904 7
+
+fn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::stage
+0 28294 7380 941 297 0 81 9
+cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::actor
+calls=256 0 
+0 5120 1024 768 0 198 13
+0 7688 2040 1354 166 26 3 5 0 2
+cfn=<tessera_rl_search::stacks::Stacks>::load_from
+calls=264 0 
+0 10032 1848 0 64
+0 8564 3713 1617 67 162 343 3
+cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::restore_rows
+calls=33 0 
+0 424281 63393 110616 2507 159 1707 2
+0 7448 2312 1379 108 36 0 5
+cfn=<tessera_rl_core::space::joint::JointHeads>::decode
+calls=256 0 
+0 7936 1536 512 0 3
+0 16805 4195 33 108 1 0 5
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
+cfn=__memset_sse2_unaligned_erms
+calls=33 199 
+0 627 66 132 0 0 5
+0 9629 4382 264 100 0 0 4
+cfn=<tessera_rl_core::space::joint::JointHeads>::decode
+calls=264 0 
+0 8184 1584 528
+0 825 33 132 33 0 32 1
+cfn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::step
+calls=33 0 
+0 566730 100931 134392 6276 63 677 193
+0 4500 933 933 99 0 63 3
 cfn=<tessera_rl_num::fp::FpGuard>::enter
-calls=34 0 
-0 442 102 102
-0 136 0 68
-cfn=tessera_rl_num::fp::call_opaque::<(), <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::reobserve<core::ops::range::Range<usize>>::{closure#0}>
-calls=34 0 
-0 421568 60758 109208 1753 146 1098 53
-0 102 34 68
+calls=256 0 
+0 3328 768 768
+0 1536 256 256 33 0 0 1
+cfn=tessera_rl_num::fp::call_opaque::<core::result::Result<tessera_rl_engine::record::Record<tessera_rl_games::connect4::Connect4>, tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<tessera_rl_engine::record::Record<tessera_rl_games::connect4::Connect4>, tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::guarded_ref<tessera_rl_engine::record::Record<tessera_rl_games::connect4::Connect4>, <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::snapshot::{closure#0}>::{closure#0}>::{closure#0}>
+calls=256 0 
+0 27136 9216 8192 201 1
+0 768 256 512
 cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
-calls=34 0 
-0 408 136 102
-0 340 238 34 33 0 28 1
+calls=256 0 
+0 3072 1024 768
+0 23808 10496 6912 330 32 466 10
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=256 211 
+0 2560 768 512 0 0 32
+0 1280 256 256
+cfn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::actor
+calls=256 0 
+0 5120 1024 768
+0 5888 3328 512 99 0 0 3
+cfn=tessera_rl_search::pool::fill_legal
+calls=256 0 
+0 203264 44288 16896 388 0 24
+0 578 256 33 33 0 7 1
+
+fn=<tessera_rl_search::pool::SearchPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::edge_mut
+0 19200 5120 768 133 39 0 5
+
+fn=<tessera_rl_games::connect4::Connect4 as tessera_rl_core::env::Environment>::acting
+0 20064 1584 0 132
+
+fn=tessera_rl_search::pool::fill_legal
+0 11822 1542 3855 130
+cfn=<tessera_rl_core::space::joint::JointHeads>::decode
+calls=258 0 
+0 7967 1542 514 33 1
+0 15420 1542 7710
+cfn=<tessera_rl_core::space::joint::JointHeads>::decode
+calls=1548 0 
+0 47802 9252 3084
+0 121047 30583 1799 225 0 24
+
+fn=<tessera_rl_search::stacks::Stacks>::load_from
+0 7616 1632 0 67 0 0 2
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=272 211 
+0 2720 272
+
+fn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::step
+0 660 165 264 2 0 0 2
+cfn=<tessera_rl_num::fp::FpGuard>::enter
+calls=33 0 
+0 429 99 99
+0 198 0 66
+cfn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::guarded<(), <tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::step::{closure#0}>::{closure#0}>::{closure#0}>
+calls=33 0 
+0 563529 99875 133402 6207 63 677 188
+0 99 33 66
+cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
+calls=33 0 
+0 396 132 99
+0 495 198 132 34 0 0 2
+cfn=<tessera_rl_engine::pool::EnvPool<tessera_rl_games::connect4::Connect4, tessera_rl_engine::masks::Masked>>::refresh_league
+calls=33 0 
+0 594 264 198
+0 330 165 66 33 0 0 1
+
+fn=tessera_rl_engine::pool::step_view
+0 363 33 198 33 0 3 1
+cfn=<tessera_rl_engine::outputs::Outputs>::view_all
+calls=33 0 
+0 15378 3894 6501 0 0 26
+0 1254 396 429 132 9 0 4
 
 ob=/usr/lib/x86_64-linux-gnu/libc.so.6
 fl=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
@@ -742,81 +760,81 @@ fn=memcpy@GLIBC_2.2.5
 211 2605
 217 2605
 218 2605
-220 269 269 0 0 6
-221 269
-222 269
-308 2336
-309 2336
+220 268 268 0 0 1
+221 268
+222 268
+308 2337
+309 2337
 311 1568
 315 1568
 316 792
 317 792
 325 792 792
-331 776 776 0 1
+331 776 776
 332 776 776
-333 776 0 776 0 0 9
+333 776 0 776 0 0 17
 334 776 0 776
 335 776 776
-364 768 768 0 0 63
-365 768 768
-366 768 0 768 0 0 90 0 0 32
-367 768 0 768
-368 768 768
-392 269
-393 269
-417 269
-418 269
-422 269
-424 269
-428 269 269 0 0 33
-429 269
-440 269
-443 269
-445 269
-447 269
-451 269
-452 269
-461 236 236 0 0 1
-462 236 236 0 0 1
-464 236
-466 236
-467 236 236 0 0 1
-468 236 236
-471 236
-473 236
-475 236
-477 472
-483 236 236 0 0 1
-484 236 236 0 0 1
-485 236 236
-486 236 236
-487 236
-488 236 0 236 0 0 1
-489 236 0 236 0 0 1 0 0 1
-490 236 0 236 0 0 1 0 0 1
-491 236 0 236
-492 236
-493 236
-494 236
-483 687 687 0 0 61
-484 687 687 0 0 51
-485 687 687
-486 687 687
-487 687
-488 687 0 687
-489 687 0 687 0 0 62 0 0 62
-490 687 0 687 0 0 57 0 0 56
-491 687 0 687
-492 687
-493 687
-494 687
-496 236 0 236 0 0 1 0 0 1
-497 236 0 236
-498 236 0 236
-499 236 0 236
-501 236 0 236
-505 236 236
-518 33 33 0 33 0 0 1
+364 769 769 0 0 63
+365 769 769
+366 769 0 769 0 0 94 0 0 32
+367 769 0 769
+368 769 769
+392 268 0 0 32
+393 268
+417 268 0 0 32
+418 268
+422 268
+424 268
+428 268 268 0 0 33
+429 268
+440 268
+443 268
+445 268
+447 268
+451 268
+452 268
+461 235 235
+462 235 235
+464 235
+466 235
+467 235 235
+468 235 235 0 0 1
+471 235
+473 235
+475 235
+477 470
+483 235 235
+484 235 235
+485 235 235
+486 235 235 0 0 1
+487 235
+488 235 0 235 0 0 1 0 0 1
+489 235 0 235
+490 235 0 235
+491 235 0 235
+492 235
+493 235
+494 235
+483 627 627
+484 627 627
+485 627 627
+486 627 627 0 0 51
+487 627
+488 627 0 627 0 0 59 0 0 58
+489 627 0 627
+490 627 0 627 0 0 3
+491 627 0 627
+492 627
+493 627
+494 627
+496 235 0 235 0 0 1 0 0 1
+497 235 0 235
+498 235 0 235
+499 235 0 235
+501 235 0 235
+505 235 235
+518 33 33 0 1 0 0 1
 519 33 33
 521 33
 522 33 33
@@ -827,24 +845,24 @@ fn=memcpy@GLIBC_2.2.5
 535 33 33
 536 33 33
 537 33 33
-538 33 33 0 0 1
+538 33 33
 539 33 0 0 33 0 0 1
-540 33 0 33
+540 33 0 33 0 0 3
 541 33 0 33
 542 33 0 33
-543 33 0 33
+543 33 0 33 0 0 4
 544 33
 545 33
 546 33
 535 99 99
-536 99 99
+536 99 99 0 0 2
 537 99 99
-538 99 99 0 0 3
+538 99 99
 539 99
 540 99 0 99
 541 99 0 99
 542 99 0 99
-543 99 0 99
+543 99 0 99 0 0 3
 544 99
 545 99
 546 99
@@ -860,7 +878,7 @@ fn=__libc_start_main@@GLIBC_2.34
 cfi=./csu/../sysdeps/nptl/libc_start_call_main.h
 cfn=(below main)
 calls=1 29 
-360 2244452 485420 355688 12689 6648 6022 563 6 1826
+360 2361913 527461 372285 15338 6007 7177 503 7 1815
 
 fl=./csu/../sysdeps/nptl/libc_start_call_main.h
 fn=(below main)
@@ -868,7 +886,7 @@ cob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/search_instructions-234289
 cfi=???
 cfn=main
 calls=1 0 
-58 2244452 485420 355688 12689 6648 6022 563 6 1826
+58 2361913 527461 372285 15338 6007 7177 503 7 1815
 
 fl=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 fn=__memset_sse2_unaligned_erms
@@ -880,18 +898,18 @@ fn=__memset_sse2_unaligned_erms
 210 297 0 297
 211 297 0 297
 212 297 297
-221 98 0 98 0 0 6
+221 98 0 98 0 0 4
 222 98 0 98
 224 98 98
-229 675 675 0 0 31
+229 675 675 0 0 26
 230 675
-236 675 0 675 0 0 100
-237 675 0 675 0 0 113
+236 675 0 675 0 0 122
+237 675 0 675 0 0 127
 249 675
 252 675
 253 675
-265 577 0 577 0 0 128
-266 577 0 577 0 0 118
+265 577 0 577 0 0 132
+266 577 0 577 0 0 130
 279 577
 280 577
 282 577
@@ -913,8 +931,8 @@ fn=__memset_sse2_unaligned_erms
 297 594
 300 577 0 577
 301 577 0 577
-302 577 0 577 0 0 32
-303 577 0 577 0 0 110
+302 577 0 577 0 0 34
+303 577 0 577 0 0 115
 308 577 577
 354 3035
 356 3035
@@ -923,14 +941,14 @@ fn=__memset_sse2_unaligned_erms
 359 2696
 360 1360
 361 1360
-396 339 0 339 0 0 19
+396 339 0 339 0 0 30
 397 339 0 339
 399 339 339
-410 1336 0 1336 0 0 3
+410 1336 0 1336 0 0 2
 411 1336 0 1336
 413 1336 1336
-424 1360 0 1360 0 0 127
+424 1360 0 1360 0 0 111
 425 1360 0 1360
 427 1360 1360
 
-totals: 2244452 485420 355688 12689 6648 6022 563 6 1826
+totals: 2361913 527461 372285 15338 6007 7177 503 7 1815

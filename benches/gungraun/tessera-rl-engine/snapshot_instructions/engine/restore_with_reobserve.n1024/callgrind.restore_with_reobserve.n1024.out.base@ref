@@ -11,12 +11,12 @@ desc: I1 cache: 32768 B, 64 B, 8-way associative
 desc: D1 cache: 32768 B, 64 B, 8-way associative
 desc: LL cache: 8388608 B, 64 B, 16-way associative
 
-desc: Timerange: Basic block 0 - 741876
+desc: Timerange: Basic block 0 - 736752
 desc: Trigger: Program termination
 
 positions: line
 events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
-summary: 1864543 423191 521489 64 1600 2897 62 2
+summary: 1864543 423191 521489 65 1630 2897 64 2
 
 
 ob=/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
@@ -26,7 +26,7 @@ cob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/snapshot_instructions-ea9f
 cfi=???
 cfn=(below main)
 calls=1 0 
-0 1864543 423191 521489 64 1600 2897 62 2
+0 1864543 423191 521489 65 1630 2897 64 2
 
 ob=/usr/lib/x86_64-linux-gnu/libc.so.6
 fl=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
@@ -136,7 +136,7 @@ cob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/snapshot_instructions-ea9f
 cfi=???
 cfn=main
 calls=1 0 
-58 1864543 423191 521489 64 1600 2897 62 2
+58 1864543 423191 521489 65 1630 2897 64 2
 
 fl=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 fn=__memset_sse2_unaligned_erms
@@ -162,126 +162,17 @@ fn=__libc_start_main@@GLIBC_2.34
 cfi=./csu/../sysdeps/nptl/libc_start_call_main.h
 cfn=(below main)
 calls=1 29 
-360 1864543 423191 521489 64 1600 2897 62 2
+360 1864543 423191 521489 65 1630 2897 64 2
 
 ob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/snapshot_instructions-ea9fadd959f1a97f
 fl=???
-fn=snapshot_instructions::engine::__run
-cfn=snapshot_instructions::restore_with_reobserve::__run_n1024
-calls=1 0 
-0 1864543 423191 521489 64 1600 2897 62 2
-
-fn=<tessera_rl_num::fp::FpGuard>::enter
-0 26624 6144 6144
-
-fn=core::ptr::drop_glue::<tessera_rl_engine::error::EngineError>
-0 17408 4096 1024 0 1
-
-fn=snapshot_instructions::restore_with_reobserve::__gungraun_wrapper_mod::restore_with_reobserve
-0 12 1 8 1 0 0 1
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=1 211 
-0 409 131 129
-0 24592 6148 9219 4 0 0 4
-cfn=<tessera_rl_num::fp::FpGuard>::enter
-calls=1024 0 
-0 13312 3072 3072
-0 5120 0 2048
-cfn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::guarded<(), <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::restore::{closure#0}>::{closure#0}>::{closure#0}>
-calls=1024 0 
-0 1795072 403456 498688 55 1586 2865 53 2
-0 3072 1024 2048
-cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
-calls=1024 0 
-0 12288 4096 3072
-0 10245 5122 3073 3 0 0 3
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=1 211 
-0 407 131 129 0 13 32
-0 14 10 3 1 1 0 1
-
-fn=(below main)
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./csu/../csu/libc-start.c
-cfn=__libc_start_main@@GLIBC_2.34
-calls=1 242 
-0 1864543 423191 521489 64 1600 2897 62 2
-
-fn=snapshot_instructions::restore_with_reobserve::__gungraun_wrapper_id_mod_n1024::n1024
-cfn=snapshot_instructions::restore_with_reobserve::__gungraun_wrapper_mod::restore_with_reobserve
-calls=1 0 
-0 1864543 423191 521489 64 1600 2897 62 2
-
-fn=main
-cfn=std::rt::lang_start_internal
-calls=1 0 
-0 1864543 423191 521489 64 1600 2897 62 2
-
-fn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::guarded<(), <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::restore::{closure#0}>::{closure#0}>::{closure#0}>
-0 26624 8192 12288 2 0 2 2
-cfn=core::ptr::drop_glue::<tessera_rl_engine::error::EngineError>
-calls=1024 0 
-0 17408 4096 1024 0 1
-0 50176 15360 20480 6 1539 1537 6 2
-cfn=<tessera_rl_num::fp::FpGuard>::enter
-calls=1024 0 
-0 13312 3072 3072
-0 4096 0 2048
-cfn=tessera_rl_num::fp::call_opaque::<(), <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::reobserve<core::iter::sources::once::Once<usize>>::{closure#0}>
-calls=1024 0 
-0 1603584 340992 435200 43 46 1326 41
-0 3072 1024 2048 1 0 0 1
-cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
-calls=1024 0 
-0 12288 4096 3072
-0 2048 0 1024
-cfn=<tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::refresh_league
-calls=1024 0 
-0 18432 8192 6144
-0 6144 0 2048
-cfn=<tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::finish_privileged
-calls=1024 0 
-0 16384 7168 6144
-0 21504 11264 4096 3 0 0 3
-
-fn=tessera_rl_engine::pool::clear_terminal
-0 45056 12288 7168 3 1 0 2
-
-fn=snapshot_instructions::restore_with_reobserve::__run_n1024
-cfn=snapshot_instructions::restore_with_reobserve::__gungraun_wrapper_id_mod_n1024::n1024
-calls=1 0 
-0 1864543 423191 521489 64 1600 2897 62 2
-
-fn=tessera_rl_num::fp::call_opaque::<(), <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::reobserve<core::iter::sources::once::Once<usize>>::{closure#0}>
-0 20480 7168 11264 2 1 2 2
-cfn=<tessera_rl_engine::outputs::Outputs>::view_all
-calls=1024 0 
-0 477184 120832 201728 0 32 35
-0 25600 13312 1024 2 1 0 2
-cfn=tessera_rl_engine::pool::clear_instance
-calls=1024 0 
-0 203776 44032 29696 12 1 803 11
-0 3072 1024 1024
-cfn=tessera_rl_engine::pool::clear_terminal
-calls=1024 0 
-0 45056 12288 7168 3 1 0 2
-0 18432 9216 2048 2 0 0 2
-cfn=tessera_rl_engine::pool::observe_rows::<snapshot_instructions::common::Counter, tessera_rl_engine::masks::NoMasks, true>
-calls=1024 0 
-0 781312 121856 176128 20 7 263 20
-0 28672 11264 5120 2 3 223 2
-
 fn=<tessera_rl_num::draw::Draws>::refill
 0 405504 34816 32768 0 0 1
 
 fn=std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
 cfn=snapshot_instructions::main
 calls=1 0 
-0 1864543 423191 521489 64 1600 2897 62 2
+0 1864543 423191 521489 65 1630 2897 64 2
 
 fn=<tessera_rl_engine::outputs::Outputs>::view_all
 0 120832 9216 83968 0 1 11
@@ -307,7 +198,7 @@ calls=1026 211
 fn=std::rt::lang_start::<()>::{closure#0}
 cfn=std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
 calls=1 0 
-0 1864543 423191 521489 64 1600 2897 62 2
+0 1864543 423191 521489 65 1630 2897 64 2
 
 fn=<tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::finish_privileged
 0 16384 7168 6144
@@ -318,12 +209,12 @@ fn=<tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::r
 fn=std::rt::lang_start_internal
 cfn=std::rt::lang_start::<()>::{closure#0}
 calls=1 0 
-0 1864543 423191 521489 64 1600 2897 62 2
+0 1864543 423191 521489 65 1630 2897 64 2
 
 fn=snapshot_instructions::main
 cfn=snapshot_instructions::engine::__run
 calls=1 0 
-0 1864543 423191 521489 64 1600 2897 62 2
+0 1864543 423191 521489 65 1630 2897 64 2
 
 fn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
 0 24576 8192 6144
@@ -365,10 +256,10 @@ cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
 calls=1024 199 
 0 17408 1024 2048 0 0 47
-0 2048 1024
+0 2048 1024 0 1 0 0 1
 
 fn=tessera_rl_engine::pool::observe_rows::<snapshot_instructions::common::Counter, tessera_rl_engine::masks::NoMasks, true>
-0 197632 32768 102400 14 2 0 14
+0 197632 32768 102400 14 0 0 14
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
@@ -380,4 +271,113 @@ calls=2048 0
 0 405504 34816 32768 0 0 1
 0 86016 29696 8192 2 5 0 2
 
-totals: 1864543 423191 521489 64 1600 2897 62 2
+fn=snapshot_instructions::engine::__run
+cfn=snapshot_instructions::restore_with_reobserve::__run_n1024
+calls=1 0 
+0 1864543 423191 521489 65 1630 2897 64 2
+
+fn=<tessera_rl_num::fp::FpGuard>::enter
+0 26624 6144 6144
+
+fn=core::ptr::drop_glue::<tessera_rl_engine::error::EngineError>
+0 17408 4096 1024 0 1
+
+fn=snapshot_instructions::restore_with_reobserve::__gungraun_wrapper_mod::restore_with_reobserve
+0 12 1 8 1 0 0 1
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=1 211 
+0 409 131 129
+0 24592 6148 9219 4 16 0 4
+cfn=<tessera_rl_num::fp::FpGuard>::enter
+calls=1024 0 
+0 13312 3072 3072
+0 5120 0 2048
+cfn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::guarded<(), <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::restore::{closure#0}>::{closure#0}>::{closure#0}>
+calls=1024 0 
+0 1795072 403456 498688 56 1600 2865 55 2
+0 3072 1024 2048 1 0 0 1
+cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
+calls=1024 0 
+0 12288 4096 3072
+0 10245 5122 3073 2 0 0 2
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=1 211 
+0 407 131 129 0 13 32
+0 14 10 3 1 1 0 1
+
+fn=(below main)
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./csu/../csu/libc-start.c
+cfn=__libc_start_main@@GLIBC_2.34
+calls=1 242 
+0 1864543 423191 521489 65 1630 2897 64 2
+
+fn=snapshot_instructions::restore_with_reobserve::__gungraun_wrapper_id_mod_n1024::n1024
+cfn=snapshot_instructions::restore_with_reobserve::__gungraun_wrapper_mod::restore_with_reobserve
+calls=1 0 
+0 1864543 423191 521489 65 1630 2897 64 2
+
+fn=main
+cfn=std::rt::lang_start_internal
+calls=1 0 
+0 1864543 423191 521489 65 1630 2897 64 2
+
+fn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::guarded<(), <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::restore::{closure#0}>::{closure#0}>::{closure#0}>
+0 26624 8192 12288 3 0 2 3
+cfn=core::ptr::drop_glue::<tessera_rl_engine::error::EngineError>
+calls=1024 0 
+0 17408 4096 1024 0 1
+0 50176 15360 20480 5 1539 1537 5 2
+cfn=<tessera_rl_num::fp::FpGuard>::enter
+calls=1024 0 
+0 13312 3072 3072
+0 4096 0 2048 1 0 0 1
+cfn=tessera_rl_num::fp::call_opaque::<(), <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::reobserve<core::iter::sources::once::Once<usize>>::{closure#0}>
+calls=1024 0 
+0 1603584 340992 435200 44 44 1326 43
+0 3072 1024 2048 0 16
+cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
+calls=1024 0 
+0 12288 4096 3072
+0 2048 0 1024
+cfn=<tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::refresh_league
+calls=1024 0 
+0 18432 8192 6144
+0 6144 0 2048 1 0 0 1
+cfn=<tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::finish_privileged
+calls=1024 0 
+0 16384 7168 6144
+0 21504 11264 4096 2 0 0 2
+
+fn=tessera_rl_engine::pool::clear_terminal
+0 45056 12288 7168 2 1 0 2
+
+fn=snapshot_instructions::restore_with_reobserve::__run_n1024
+cfn=snapshot_instructions::restore_with_reobserve::__gungraun_wrapper_id_mod_n1024::n1024
+calls=1 0 
+0 1864543 423191 521489 65 1630 2897 64 2
+
+fn=tessera_rl_num::fp::call_opaque::<(), <tessera_rl_engine::pool::EnvPool<snapshot_instructions::common::Counter>>::reobserve<core::iter::sources::once::Once<usize>>::{closure#0}>
+0 20480 7168 11264 2 1 2 2
+cfn=<tessera_rl_engine::outputs::Outputs>::view_all
+calls=1024 0 
+0 477184 120832 201728 0 32 35
+0 25600 13312 1024 4 1 0 4
+cfn=tessera_rl_engine::pool::clear_instance
+calls=1024 0 
+0 203776 44032 29696 13 1 803 12
+0 3072 1024 1024
+cfn=tessera_rl_engine::pool::clear_terminal
+calls=1024 0 
+0 45056 12288 7168 2 1 0 2
+0 18432 9216 2048 1 0 0 1
+cfn=tessera_rl_engine::pool::observe_rows::<snapshot_instructions::common::Counter, tessera_rl_engine::masks::NoMasks, true>
+calls=1024 0 
+0 781312 121856 176128 20 5 263 20
+0 28672 11264 5120 2 3 223 2
+
+totals: 1864543 423191 521489 65 1630 2897 64 2
