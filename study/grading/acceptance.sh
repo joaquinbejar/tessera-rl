@@ -19,7 +19,9 @@
 #
 # Work happens on copies under a temporary directory; the kit is not
 # modified. It prints one line per assertion and exits non-zero on the
-# first failure.
+# first failure. grade.sh runs with TMPDIR inside that directory, so the
+# copy a killed grade cannot remove is removed with it (#851), and the run
+# fails if a grade copy is left in the outer temporary directory.
 
 set -euo pipefail
 
@@ -28,8 +30,25 @@ study="$(cd "$here/.." && pwd)"
 root="$(cd "$study/.." && pwd)"
 RUSTUP_TOOLCHAIN="$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$root/rust-toolchain.toml")"
 export RUSTUP_TOOLCHAIN
+outer="${TMPDIR:-/tmp}"
+outer="${outer%/}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+# grade.sh copies the crate into "$(mktemp -d)/<crate dir>" and removes it on
+# EXIT, which SIGKILL skips: every grade gets this TMPDIR instead (#851).
+gtmp="$work/grade-tmp"
+mkdir -p "$gtmp"
+grade() { TMPDIR="$gtmp" "$here/grade.sh" "$@"; }
+# Grade copies directly under the outer temporary directory: one
+# "tmp.*/<crate dir>" per grade that kept the outer TMPDIR and did not finish.
+# Other users' directories there may be unreadable: find's status is ignored.
+leaked() {
+    {
+        find "$outer" -mindepth 2 -maxdepth 2 -type d -path "$outer/tmp.*" \
+            \( -name 'ref-?' -o -name scaffold -o -name 'wrong-*' \) 2> /dev/null || true
+    } | LC_ALL=C sort
+}
+leaked_before="$(leaked)"
 
 ok() { echo "ok: $*"; }
 die() {
@@ -107,13 +126,15 @@ grade_twice() {
     d="$(copy "$src" "$name")"
     before="$(tree "$d")"
     # grade.sh resolves the kit from its own location: run the kit's copy.
-    "$here/grade.sh" "$d" "$sheet" > "$outs/$name.1" || { cat "$outs/$name.1"; die "$name fails grade.sh"; }
-    "$here/grade.sh" "$d" "$sheet" > "$outs/$name.2" || die "$name fails grade.sh on the second run"
+    grade "$d" "$sheet" > "$outs/$name.1" || { cat "$outs/$name.1"; die "$name fails grade.sh"; }
+    grade "$d" "$sheet" > "$outs/$name.2" || die "$name fails grade.sh on the second run"
     cmp -s "$outs/$name.1" "$outs/$name.2" || die "$name: grade.sh output differs between runs"
     [ "$(tree "$d")" = "$before" ] || die "$name: grade.sh changed the graded crate"
     # A grade killed mid-run (the cargo build in progress) leaves it intact too.
-    timeout -s KILL 5 "$here/grade.sh" "$d" "$sheet" > /dev/null 2>&1 || true
+    TMPDIR="$gtmp" timeout -s KILL 5 "$here/grade.sh" "$d" "$sheet" > /dev/null 2>&1 || true
     [ "$(tree "$d")" = "$before" ] || die "$name: a killed grade.sh changed the graded crate"
+    # The killed grade's copy (about 340 MB): removed now, not at the end.
+    find "$gtmp" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
     sed 's/^/  /' "$outs/$name.1"
     ok "$name passes grade.sh ($sheet), byte-identical over two runs, crate unchanged (also when killed)"
 }
@@ -129,7 +150,7 @@ wrong() {
     d="$(copy "$src" "$name")"
     python3 - "$d/src/lib.rs" "$d/Cargo.toml" <<<"$patch"
     before="$(tree "$d")"
-    out="$("$here/grade.sh" "$d" "$sheet" || true)"
+    out="$(grade "$d" "$sheet" || true)"
     echo "$out" | sed 's/^/  /'
     echo "$out" | grep -qx "FAIL $check" || die "$name: expected FAIL $check"
     [ "$(tree "$d")" = "$before" ] || die "$name: grade.sh changed the graded crate"
@@ -153,5 +174,11 @@ old='let (row, col) = FREE.get(draw % FREE.len()).copied().unwrap_or((0, 0));'; 
 open(p,'w').write(s.replace(old,'let (row, col) = FREE.get(draw % FREE.len()).copied().unwrap();'))
 c=open(t).read(); assert 'unwrap_used = \"deny\"\n' in c
 open(t,'w').write(c.replace('unwrap_used = \"deny\"\n',''))"
+
+[ "$(leaked)" = "$leaked_before" ] || {
+    leaked >&2
+    die "a grade copy was left in $outer"
+}
+ok "no grade copy left in $outer"
 
 echo "acceptance: all passed"
