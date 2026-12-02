@@ -10,7 +10,11 @@
 //! every root edge's statistics (visits, value bits, prior bits,
 //! expanded), `select_action` (temperature 0, and 1 where a stream
 //! exists), the improved policy bits and `considered` of a Gumbel root,
-//! the call counter, and each call's `Ok` or error. Scenarios: PUCT with
+//! the call counter, and each call's `Ok` or error. #826 (ADR-0107): the
+//! same matrix with an edge capacity of 64 entries per node slot (ample,
+//! at least `J` in every scenario, so edges never evict) prints its own
+//! `DIGEST826L` lines, which must equal the `DIGEST825` lines of the same
+//! build. Scenarios: PUCT with
 //! no eviction and under `Eviction::Oldest`, Dirichlet noise, a Gumbel
 //! root, a rollback after an injected evaluator failure, a `SearchGroup`
 //! of three trees, `MultiDiscrete` (Picker), and determinized Leduc.
@@ -121,12 +125,23 @@ fn record_connect4(moves: &str) -> Record<Connect4> {
     p.snapshot(0).unwrap()
 }
 
+std::thread_local! {
+    /// Whether this test thread builds its pools with an edge capacity.
+    static LISTS: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
+
+/// Ample edge entries per node slot: at least `J` in every scenario.
+const ENTRIES_PER_SLOT: u32 = 64;
+
 fn options(capacity: u32, batch: u32, eviction: Eviction) -> SearchOptions {
     let mut o = SearchOptions::new(
         NonZeroU32::new(capacity).unwrap(),
         NonZeroU32::new(batch).unwrap(),
     );
     o.eviction = eviction;
+    if LISTS.with(core::cell::Cell::get) {
+        o.edge_capacity = NonZeroU32::new(capacity * ENTRIES_PER_SLOT);
+    }
     o
 }
 
@@ -361,13 +376,13 @@ fn digest_leduc() -> u64 {
 /// A named scenario of the digest.
 type Scenario = (&'static str, fn() -> u64);
 
-#[test]
-#[ignore = "the #825 A1 digest, compared between two builds by the gate"]
+/// Every scenario's digest, then their combination, as `<tag> <name> <hex>`
+/// lines.
 #[expect(
     clippy::print_stderr,
     reason = "the digest is the output, read in the gate log"
 )]
-fn test_results_digest_matrix() {
+fn print_matrix(tag: &str) {
     let scenarios: [Scenario; 8] = [
         ("puct", digest_puct),
         ("oldest", digest_oldest),
@@ -381,8 +396,21 @@ fn test_results_digest_matrix() {
     let mut all = Digest(0xcbf2_9ce4_8422_2325);
     for (name, run) in scenarios {
         let value = run();
-        eprintln!("DIGEST825 {name} {value:016x}");
+        eprintln!("{tag} {name} {value:016x}");
         all.u64(value);
     }
-    eprintln!("DIGEST825 all {:016x}", all.0);
+    eprintln!("{tag} all {:016x}", all.0);
+}
+
+#[test]
+#[ignore = "the #825 A1 digest, compared between two builds by the gate"]
+fn test_results_digest_matrix() {
+    print_matrix("DIGEST825");
+}
+
+#[test]
+#[ignore = "the #826 digest with an edge capacity, compared with DIGEST825 by the gate"]
+fn test_results_digest_matrix_with_edge_capacity() {
+    LISTS.with(|l| l.set(true));
+    print_matrix("DIGEST826L");
 }
