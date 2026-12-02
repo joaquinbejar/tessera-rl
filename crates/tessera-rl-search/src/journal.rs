@@ -18,6 +18,7 @@
 use tessera_rl_core::{AdaptiveValues, Environment, RecordLayout};
 use tessera_rl_engine::{MaskProvider, Record};
 
+use crate::arena::ListScalars;
 use crate::pool::{Edge, Node, SearchPool};
 
 /// [`Journal::free_low`] when no call is journaled. A free list never
@@ -50,6 +51,15 @@ pub(crate) struct Journal<E: Environment> {
     pub(crate) free_popped: Vec<u32>,
     pub(crate) root: u32,
     pub(crate) next_alloc: u64,
+    /// The block allocator's scalars when the call began (ADR-0104
+    /// decision 6); `None` without an allocator or outside a call.
+    pub(crate) lists_at_begin: Option<ListScalars>,
+    /// First-write copies of free-list heads, `(len, head, head_epoch)`,
+    /// and of bitmap words; empty without an allocator.
+    pub(crate) head_saved: Vec<bool>,
+    pub(crate) heads: Vec<(usize, u32, u32)>,
+    pub(crate) word_saved: Vec<bool>,
+    pub(crate) words: Vec<(usize, u64)>,
 }
 
 impl<E: Environment> Journal<E> {
@@ -77,7 +87,21 @@ impl<E: Environment> Journal<E> {
             free_popped: Vec::with_capacity(capacity),
             root: 0,
             next_alloc: 0,
+            lists_at_begin: None,
+            head_saved: Vec::new(),
+            heads: Vec::new(),
+            word_saved: Vec::new(),
+            words: Vec::new(),
         }
+    }
+
+    /// Sizes the allocator's copies for `heads` lists and `words` bitmap
+    /// words (construction only, with an edge capacity).
+    pub(crate) fn reserve_lists(&mut self, heads: usize, words: usize) {
+        self.head_saved = vec![false; heads];
+        self.heads = Vec::with_capacity(heads);
+        self.word_saved = vec![false; words];
+        self.words = Vec::with_capacity(words);
     }
 }
 
@@ -103,6 +127,9 @@ where
         j.free_popped.clear();
         j.root = self.root;
         j.next_alloc = self.next_alloc;
+        j.heads.clear();
+        j.words.clear();
+        j.lists_at_begin = self.lists.as_ref().map(|l| l.scalars);
     }
 
     /// Ends a successful call: the changes stay.
@@ -123,6 +150,17 @@ where
                 *f = false;
             }
         }
+        for &(len, ..) in &j.heads {
+            if let Some(f) = j.head_saved.get_mut(len) {
+                *f = false;
+            }
+        }
+        for &(w, _) in &j.words {
+            if let Some(f) = j.word_saved.get_mut(w) {
+                *f = false;
+            }
+        }
+        j.lists_at_begin = None;
         j.free_low = OFF;
     }
 
@@ -167,6 +205,22 @@ where
         self.free
             .truncate(usize::try_from(j.free_low).unwrap_or(usize::MAX));
         self.free.extend(j.free_popped.iter().rev());
+        if let Some(l) = self.lists.as_mut() {
+            for &(len, head, epoch) in &j.heads {
+                if let (Some(h), Some(e)) = (l.heads.get_mut(len), l.head_epoch.get_mut(len)) {
+                    *h = head;
+                    *e = epoch;
+                }
+            }
+            for &(w, word) in &j.words {
+                if let Some(x) = l.nonempty.get_mut(w) {
+                    *x = word;
+                }
+            }
+            if let Some(s) = j.lists_at_begin {
+                l.scalars = s;
+            }
+        }
         self.root = j.root;
         self.next_alloc = j.next_alloc;
         self.finish();
@@ -233,6 +287,49 @@ where
             j.free_popped.push(slot);
         }
         Some((slot, fresh))
+    }
+
+    /// Sizes the journal's allocator copies (construction only; no-op
+    /// with slot regions).
+    pub(crate) fn reserve_list_journal(&mut self) {
+        if let Some((heads, words)) = self
+            .lists
+            .as_ref()
+            .map(|l| (l.heads.len(), l.nonempty.len()))
+        {
+            self.journal.reserve_lists(heads, words);
+        }
+    }
+
+    /// Saves free-list head `len` (with its epoch) before its first write
+    /// in a call.
+    pub(crate) fn touch_head(&mut self, len: usize) {
+        let j = &mut self.journal;
+        if !j.on() || j.head_saved.get(len).copied().unwrap_or(true) {
+            return;
+        }
+        if let Some(l) = self.lists.as_ref()
+            && let (Some(&h), Some(&e)) = (l.heads.get(len), l.head_epoch.get(len))
+        {
+            j.heads.push((len, h, e));
+            if let Some(f) = j.head_saved.get_mut(len) {
+                *f = true;
+            }
+        }
+    }
+
+    /// Saves bitmap word `w` before its first write in a call.
+    pub(crate) fn touch_word(&mut self, w: usize) {
+        let j = &mut self.journal;
+        if !j.on() || j.word_saved.get(w).copied().unwrap_or(true) {
+            return;
+        }
+        if let Some(&x) = self.lists.as_ref().and_then(|l| l.nonempty.get(w)) {
+            j.words.push((w, x));
+            if let Some(f) = j.word_saved.get_mut(w) {
+                *f = true;
+            }
+        }
     }
 
     /// Saves the joint index at arena position `i` before its first write
