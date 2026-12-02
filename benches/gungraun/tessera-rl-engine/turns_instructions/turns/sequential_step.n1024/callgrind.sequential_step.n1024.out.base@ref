@@ -16,7 +16,7 @@ desc: Trigger: Program termination
 
 positions: line
 events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
-summary: 1053834 263103 226004 190 5389 1585 186 1 1
+summary: 1053834 263103 226004 188 5389 1585 184 1 1
 
 
 ob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/turns_instructions-13b5ff2097533add
@@ -24,28 +24,28 @@ fl=???
 fn=std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
 cfn=turns_instructions::main
 calls=1 0 
-0 1053834 263103 226004 190 5389 1585 186 1 1
+0 1053834 263103 226004 188 5389 1585 184 1 1
 
 fn=main
 cfn=std::rt::lang_start_internal
 calls=1 0 
-0 1053834 263103 226004 190 5389 1585 186 1 1
+0 1053834 263103 226004 188 5389 1585 184 1 1
 
 fn=std::rt::lang_start::<()>::{closure#0}
 cfn=std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
 calls=1 0 
-0 1053834 263103 226004 190 5389 1585 186 1 1
+0 1053834 263103 226004 188 5389 1585 184 1 1
 
 fn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
 0 24 8 6
 
 fn=tessera_rl_engine::pool::first_illegal_flat
-0 36864 7168 3072 3 194 0 3
+0 36864 7168 3072 2 194 0 2
 
 fn=turns_instructions::main
 cfn=turns_instructions::turns::__run
 calls=1 0 
-0 1053834 263103 226004 190 5389 1585 186 1 1
+0 1053834 263103 226004 188 5389 1585 184 1 1
 
 fn=tessera_rl_engine::pool::clear_chunk
 0 21 4 8 0 0 1
@@ -147,20 +147,20 @@ fn=<tessera_rl_engine::pool::EnvPool<turns_instructions::race::RaceEnv, tessera_
 0 16 7 6 0 1 1
 
 fn=turns_instructions::sequential_step::__gungraun_wrapper_mod::sequential_step
-0 11 1 6 2 0 0 2
+0 11 1 6 1 0 0 1
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
 cfn=memcpy@GLIBC_2.2.5
 calls=1 211 
 0 397 127 125 0 0 28
-0 23 10 10 2 0 0 2
+0 23 10 10 3 0 0 3
 cfn=<tessera_rl_num::fp::FpGuard>::enter
 calls=1 0 
 0 13 3 3
-0 6 0 2
+0 6 0 2 1 0 0 1
 cfn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<turns_instructions::race::RaceEnv, tessera_rl_engine::masks::Masked>>::guarded<(), <tessera_rl_engine::pool::EnvPool<turns_instructions::race::RaceEnv, tessera_rl_engine::masks::Masked>>::step::{closure#0}>::{closure#0}>::{closure#0}>
 calls=1 0 
-0 1052943 262815 225720 182 5355 1523 178 1
+0 1052943 262815 225720 178 5355 1523 174 1
 0 3 1 2 0 1
 cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
 calls=1 0 
@@ -171,17 +171,17 @@ cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
 cfn=memcpy@GLIBC_2.2.5
 calls=1 211 
 0 395 127 125 0 30 32 0 0 1
-0 10 6 3 0 1 1
+0 10 6 3 1 1 1 1
 
 fn=tessera_rl_engine::pool::step_chunk_at::<turns_instructions::race::RaceEnv, tessera_rl_engine::masks::Masked>
 0 16 3 8 1 0 0 1
 cfn=tessera_rl_engine::pool::clear_chunk
 calls=1 0 
 0 42646 82 41748 0 4 833
-0 179233 52234 27661 18 1037 38 18
+0 179233 52234 27661 18 1036 38 18
 cfn=tessera_rl_engine::pool::first_illegal_flat
 calls=1024 0 
-0 36864 7168 3072 3 194 0 3
+0 36864 7168 3072 2 194 0 2
 0 99328 45056 9216 14 385 0 14
 cfn=tessera_rl_engine::pool::observe_rows::<turns_instructions::race::RaceEnv, tessera_rl_engine::masks::Masked, false>
 calls=1024 0 
@@ -191,13 +191,13 @@ calls=1024 0
 fn=turns_instructions::turns::__run
 cfn=turns_instructions::sequential_step::__run_n1024
 calls=1 0 
-0 1053834 263103 226004 190 5389 1585 186 1 1
+0 1053834 263103 226004 188 5389 1585 184 1 1
 
 fn=<tessera_rl_num::fp::FpGuard>::enter
 0 26 6 6
 
 fn=tessera_rl_engine::validate::check_and_copy_actions::<tessera_rl_core::header::RecordHeader<2, tessera_rl_core::header::NoAdaptive>>
-0 140391 40989 8234 25 2151 4 25 1
+0 140391 40989 8234 23 2151 4 23 1
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
 cfn=memcpy@GLIBC_2.2.5
@@ -209,28 +209,28 @@ cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
 cfn=memcpy@GLIBC_2.2.5
 calls=1024 211 
 0 10240 1024
-0 23552 8192 1024 4 257 0 4
+0 23552 8192 1024 6 257 0 6
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
 calls=1024 199 
 0 15360 1024 2048
-0 21515 7176 1 5 0 1 5
+0 21515 7176 1 4 0 1 4
 
 fn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<turns_instructions::race::RaceEnv, tessera_rl_engine::masks::Masked>>::guarded<(), <tessera_rl_engine::pool::EnvPool<turns_instructions::race::RaceEnv, tessera_rl_engine::masks::Masked>>::step::{closure#0}>::{closure#0}>::{closure#0}>
-0 36 11 17 4 0 5 4
+0 36 11 17 5 0 5 5
 cfn=tessera_rl_engine::validate::check_and_copy_actions::<tessera_rl_core::header::RecordHeader<2, tessera_rl_core::header::NoAdaptive>>
 calls=1 0 
-0 236658 67621 14379 37 2537 133 35 1
-0 7 1 1 2 0 1 2
+0 236658 67621 14379 36 2537 133 34 1
+0 7 1 1 1 0 1 1
 cfn=<tessera_rl_engine::pool::EnvPool<turns_instructions::race::RaceEnv, tessera_rl_engine::masks::Masked>>::finish_privileged
 calls=1 0 
 0 16 7 6 0 1 1
 0 106 37 32 14 14 6 14
 cfn=tessera_rl_engine::pool::step_view
 calls=1 0 
-0 515 131 216 6 20 32 6
-0 257 129 125 32 2 16 32
+0 515 131 216 5 20 32 5
+0 257 129 125 31 2 16 31
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
 cfn=memcpy@GLIBC_2.2.5
@@ -242,19 +242,19 @@ cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
 cfn=memcpy@GLIBC_2.2.5
 calls=1 211 
 0 85 23 21 0 0 5
-0 31 12 16 3 0 2 3
+0 31 12 16 3 1 2 3
 cfn=<tessera_rl_num::fp::FpGuard>::enter
 calls=1 0 
 0 13 3 3
-0 4 0 2
+0 4 0 2 1 0 0 1
 cfn=tessera_rl_num::fp::call_opaque::<(), <tessera_rl_engine::pool::EnvPool<turns_instructions::race::RaceEnv, tessera_rl_engine::masks::Masked>>::step_inner::{closure#5}>
 calls=1 0 
-0 800477 191596 210733 43 1624 1298 41
+0 800477 191596 210733 42 1623 1298 40
 0 3 1 2 0 1 1
 cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
 calls=1 0 
 0 12 4 3
-0 14354 3077 2 5 1156 2 5
+0 14354 3077 2 4 1156 2 4
 
 fn=<tessera_rl_engine::outputs::Outputs>::view_all
 0 118 9 82 0 5 11
@@ -278,7 +278,7 @@ calls=2 211
 0 73 30 40 0 0 6
 
 fn=tessera_rl_engine::pool::step_view
-0 11 1 6 2 1 0 2
+0 11 1 6 1 1 0 1
 cfn=<tessera_rl_engine::outputs::Outputs>::view_all
 calls=1 0 
 0 466 118 197 0 17 32
@@ -289,28 +289,28 @@ cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./csu/../csu/libc-start.c
 cfn=__libc_start_main@@GLIBC_2.34
 calls=1 242 
-0 1053834 263103 226004 190 5389 1585 186 1 1
+0 1053834 263103 226004 188 5389 1585 184 1 1
 
 fn=std::rt::lang_start_internal
 cfn=std::rt::lang_start::<()>::{closure#0}
 calls=1 0 
-0 1053834 263103 226004 190 5389 1585 186 1 1
+0 1053834 263103 226004 188 5389 1585 184 1 1
 
 fn=turns_instructions::sequential_step::__run_n1024
 cfn=turns_instructions::sequential_step::__gungraun_wrapper_id_mod_n1024::n1024
 calls=1 0 
-0 1053834 263103 226004 190 5389 1585 186 1 1
+0 1053834 263103 226004 188 5389 1585 184 1 1
 
 fn=turns_instructions::sequential_step::__gungraun_wrapper_id_mod_n1024::n1024
 cfn=turns_instructions::sequential_step::__gungraun_wrapper_mod::sequential_step
 calls=1 0 
-0 1053834 263103 226004 190 5389 1585 186 1 1
+0 1053834 263103 226004 188 5389 1585 184 1 1
 
 fn=tessera_rl_num::fp::call_opaque::<(), <tessera_rl_engine::pool::EnvPool<turns_instructions::race::RaceEnv, tessera_rl_engine::masks::Masked>>::step_inner::{closure#5}>
 0 10 4 3 1 0 0 1
 cfn=tessera_rl_engine::pool::step_chunk_at::<turns_instructions::race::RaceEnv, tessera_rl_engine::masks::Masked>
 calls=1 0 
-0 800463 191590 210729 42 1624 1297 40
+0 800463 191590 210729 41 1623 1297 39
 0 4 2 1 0 0 1
 
 ob=/usr/lib/x86_64-linux-gnu/libc.so.6
@@ -495,14 +495,14 @@ cob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/turns_instructions-13b5ff2
 cfi=???
 cfn=main
 calls=1 0 
-58 1053834 263103 226004 190 5389 1585 186 1 1
+58 1053834 263103 226004 188 5389 1585 184 1 1
 
 fl=./csu/../csu/libc-start.c
 fn=__libc_start_main@@GLIBC_2.34
 cfi=./csu/../sysdeps/nptl/libc_start_call_main.h
 cfn=(below main)
 calls=1 29 
-360 1053834 263103 226004 190 5389 1585 186 1 1
+360 1053834 263103 226004 188 5389 1585 184 1 1
 
 ob=/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
 fl=???
@@ -511,6 +511,6 @@ cob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/turns_instructions-13b5ff2
 cfi=???
 cfn=(below main)
 calls=1 0 
-0 1053834 263103 226004 190 5389 1585 186 1 1
+0 1053834 263103 226004 188 5389 1585 184 1 1
 
-totals: 1053834 263103 226004 190 5389 1585 186 1 1
+totals: 1053834 263103 226004 188 5389 1585 184 1 1
