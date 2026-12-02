@@ -56,6 +56,16 @@ def test_gungraun_bless_image_digest_equals_the_gate_job():
     assert _one(env, JOB) == _one(env, GATE) == gate
 
 
+def test_gungraun_bless_toolchain_equals_the_gate_job_and_the_baseline():
+    # The image's own toolchain, recorded by bless in environment.toml: the
+    # gate measures with it, not with rust-toolchain.toml's (#828).
+    env = r"^      RUSTUP_TOOLCHAIN: (\S+)$"
+    manifest = (ROOT / "benches" / "gungraun" / "environment.toml").read_text()
+    baseline = _one(r'^rustc = "rustc ([0-9.]+) ', manifest)
+    assert _one(env, JOB) == _one(env, GATE) == baseline
+    assert _one(r"^      image: rust:([0-9.]+)@", GATE) == baseline
+
+
 def test_gungraun_bless_container_options_and_tools_equal_the_gate_job():
     for pattern in [
         r"^      options: (.*)$",
