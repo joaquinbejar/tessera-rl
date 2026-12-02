@@ -13,5 +13,7 @@ error[E0277]: the trait bound `Grid: HostEnvironment` is not satisfied
 note: required by a bound in `HostRegistration::of`
  --> $WORKSPACE/crates/tessera-rl-core/src/envs/host_record.rs
   |
+  | impl HostRegistration {
+...
   |     pub const fn of<E: HostEnvironment>() -> Self {
   |                        ^^^^^^^^^^^^^^^ required by this bound in `HostRegistration::of`

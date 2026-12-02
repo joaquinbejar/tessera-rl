@@ -15,6 +15,8 @@ error[E0277]: the trait bound `Pool<i32, 4>: LaneField` is not satisfied
 note: required by a bound in `tessera_rl_core::EnvState::Fields`
  --> $WORKSPACE/crates/tessera-rl-core/src/env.rs
   |
+  | pub trait EnvState: Canonical + StateInit + Copy + Send + Sync + 'static {
+...
   |     type Fields: crate::lane_field::LaneTuple;
   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `EnvState::Fields`
   = note: this error originates in the derive macro `EnvState` (in Nightly builds, run with -Z macro-backtrace for more info)

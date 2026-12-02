@@ -41,6 +41,10 @@ jobs:
       options: --security-opt seccomp=unconfined
     env:
       TESSERA_GUNGRAUN_IMAGE: rust:1.99.1@sha256:09027f873d45b8ecd1dc86f1fa13b7a62b875c961f017a0e331267b350430137
+      # The baseline's toolchain, the image's own (environment.toml rustc),
+      # which rust-toolchain.toml no longer names since the 1.100.1 bump
+      # (#828). It moves with the image at the next re-bless.
+      RUSTUP_TOOLCHAIN: 1.99.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout

@@ -17,11 +17,14 @@ Cargo's `bench-gate` profile (one codegen unit, no LTO), and the script
 fails closed unless the rustc command lines show it; the profile's settings
 are part of `environment.toml`. Cache misses and hit rates are reported, not
 gated. On macOS the target exits 0 with a message: Valgrind needs Linux.
-Run it in the baseline's image:
+Run it in the baseline's image, with the image's own toolchain (the
+baseline's `rustc`, which `rust-toolchain.toml` no longer names since it
+moved to 1.100.1, #828):
 
 ```sh
 docker run --rm --security-opt seccomp=unconfined \
   -e TESSERA_GUNGRAUN_IMAGE=rust:1.99.1@sha256:09027f873d45b8ecd1dc86f1fa13b7a62b875c961f017a0e331267b350430137 \
+  -e RUSTUP_TOOLCHAIN=1.99.1 \
   -v "$PWD":/src -w /src rust:1.99.1@sha256:09027f873d45b8ecd1dc86f1fa13b7a62b875c961f017a0e331267b350430137 \
   sh -c 'scripts/gungraun_apt.sh &&
          cargo install --locked gungraun-runner --version 0.20.0 &&
