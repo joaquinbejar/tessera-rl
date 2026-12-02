@@ -54,6 +54,10 @@ pub use pool::{MAX_JOINT_ACTIONS, SearchPool};
 pub use value::{ReturnSource, ValueMode};
 
 #[cfg(test)]
+mod evict_diag_tests;
+#[cfg(test)]
+mod evict_tests;
+#[cfg(test)]
 mod journal_tests;
 #[cfg(test)]
 mod tests;

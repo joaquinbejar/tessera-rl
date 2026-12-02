@@ -185,6 +185,11 @@ pub struct SearchPool<E: Environment, M: MaskProvider<E>> {
     pub(crate) doomed: Vec<bool>,
     pub(crate) stack: Vec<u32>,
     pub(crate) evict_roots: Vec<u32>,
+    /// Scratch heap storage of eviction planning, `capacity` entries.
+    pub(crate) evict_order: Vec<core::cmp::Reverse<(u64, u32)>>,
+    /// Test only: plans by victims chosen, `[0, 1, 2, 3+]` (#823).
+    #[cfg(test)]
+    pub(crate) victim_hist: [u64; 4],
     pub(crate) planned: Vec<Planned>,
     pub(crate) act_buf: Vec<i32>,
     /// The stepped children's records, taken before the commit.
@@ -223,7 +228,7 @@ where
     /// Bytes of node storage per slot: the record, the node, one edge per
     /// action and one reward per agent, twice (the tree and its rollback
     /// journal, which holds at most one copy of each), plus the per-call
-    /// flags.
+    /// flags and the eviction planner's heap entry (#823).
     #[must_use]
     pub fn bytes_per_node(actions: u32) -> u64 {
         Self::bytes_per_node_with(actions, 0)
@@ -241,7 +246,14 @@ where
             + idx(actions).saturating_mul(size_of::<Edge>() + size_of::<usize>())
             + E::MAX_AGENTS.saturating_mul(size_of::<f32>());
         let flags = 3 + idx(actions);
-        u64::try_from(once.saturating_mul(2).saturating_add(flags)).unwrap_or(u64::MAX)
+        // Plan scratch, not journalled: counted once.
+        let heap = size_of::<core::cmp::Reverse<(u64, u32)>>();
+        u64::try_from(
+            once.saturating_mul(2)
+                .saturating_add(flags)
+                .saturating_add(heap),
+        )
+        .unwrap_or(u64::MAX)
     }
 
     /// A pool rooted at `root`, a record of an instance with config `cfg`.
@@ -387,6 +399,9 @@ where
             doomed: vec![false; cap],
             stack: Vec::with_capacity(cap),
             evict_roots: Vec::with_capacity(cap),
+            evict_order: Vec::with_capacity(cap),
+            #[cfg(test)]
+            victim_hist: [0; 4],
             planned: Vec::with_capacity(idx(batch)),
             act_buf: vec![0; idx(batch).saturating_mul(agents).saturating_mul(heads)],
             child_records: vec![*root; idx(batch)],
