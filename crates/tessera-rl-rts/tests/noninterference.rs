@@ -197,8 +197,8 @@ fn enemy_explored(
         Team::Zero
     };
     let mut m = *s;
-    for cell in 0..usize::from(g.cells()) {
-        m.explored[cell] ^= side_bit(other);
+    for bits in m.explored.iter_mut().take(usize::from(g.cells())) {
+        *bits ^= side_bit(other);
     }
     Some(m)
 }
