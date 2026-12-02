@@ -533,6 +533,7 @@ where
         }
     }
 
+    #[inline]
     pub(crate) fn node(&self, slot: u32) -> Option<&Node> {
         self.nodes.get(idx(slot))
     }
@@ -622,6 +623,7 @@ where
 
     /// The first arena entry of `slot`'s block: its region's start with
     /// slot regions, the node's `first` with an edge capacity (ADR-0107).
+    #[inline]
     pub(crate) fn block_base(&self, slot: u32) -> usize {
         if self.lists.is_some() {
             return self.node(slot).map_or(usize::MAX, |n| idx(n.first));
@@ -629,14 +631,23 @@ where
         idx(slot).saturating_mul(idx(self.actions))
     }
 
-    /// The arena range of `slot`'s block (empty without one).
+    /// The arena range of `slot`'s block (empty without one): one node
+    /// read, the layout checked once.
+    #[inline]
     pub(crate) fn block_range(&self, slot: u32) -> core::ops::Range<usize> {
-        let base = self.block_base(slot);
-        let len = self.node(slot).map_or(0, |n| idx(n.len));
-        base..base.saturating_add(len)
+        let Some(n) = self.node(slot) else {
+            return 0..0;
+        };
+        let base = if self.lists.is_none() {
+            idx(slot).saturating_mul(idx(self.actions))
+        } else {
+            idx(n.first)
+        };
+        base..base.saturating_add(idx(n.len))
     }
 
     /// `slot`'s block: its legal joints, ascending, and their edges.
+    #[inline]
     pub(crate) fn block(&self, slot: u32) -> (&[u32], &[Edge]) {
         let r = self.block_range(slot);
         (
@@ -647,6 +658,7 @@ where
 
     /// The arena entry of edge `(slot, action)`, if the action is in the
     /// node's block.
+    #[inline]
     pub(crate) fn edge_pos(&self, slot: u32, action: u32) -> Option<usize> {
         let r = self.block_range(slot);
         let actions = self.edge_actions.get(r.clone())?;
@@ -656,10 +668,12 @@ where
             .map(|k| r.start.saturating_add(k))
     }
 
+    #[inline]
     pub(crate) fn edge(&self, slot: u32, action: u32) -> Option<&Edge> {
         self.edge_pos(slot, action).and_then(|i| self.edges.get(i))
     }
 
+    #[inline]
     pub(crate) fn edge_mut(&mut self, slot: u32, action: u32) -> Option<&mut Edge> {
         let i = self.edge_pos(slot, action)?;
         self.touch_edge(i);
@@ -667,6 +681,7 @@ where
     }
 
     /// The edge at arena position `i`, journalled before the write.
+    #[inline]
     pub(crate) fn edge_at_mut(&mut self, i: usize) -> Option<&mut Edge> {
         self.touch_edge(i);
         self.edges.get_mut(i)
@@ -675,6 +690,7 @@ where
     /// The arena position of edge `(slot, action)` on a path walk: from
     /// `from`'s `parent_k` when `from` is `slot`'s child through it (no
     /// search), else by searching `slot`'s block.
+    #[inline]
     pub(crate) fn path_pos(&self, slot: u32, action: u32, from: u32) -> Option<usize> {
         match self.node(from) {
             Some(n) if n.live && n.parent == slot && n.action == action => {
@@ -690,24 +706,43 @@ where
         self.node(slot).is_some_and(|n| n.evaluated) && self.edge_pos(slot, action).is_some()
     }
 
-    /// Whether joint `a` is legal in the root's row (`child_row` `None`)
-    /// or in staged child row `row`.
-    fn row_legal(&self, child_row: Option<usize>, a: u32) -> bool {
-        let legal = match child_row {
-            None => self.root_legal.get(idx(a)).copied(),
-            Some(row) => self
-                .child_masks
-                .get(row.saturating_mul(idx(self.actions)).saturating_add(idx(a)))
-                .copied(),
-        };
-        legal == Some(true)
+    /// Takes the legal row of `J` flags out of its buffer: the root's
+    /// (`child_row` `None`) or staged child row `row`, with the buffer it
+    /// came from, so the caller can write the arena while reading it and
+    /// put it back with [`Self::put_row`] (an O(1) move, no allocation).
+    fn take_row(&mut self, child_row: Option<usize>) -> (Vec<bool>, core::ops::Range<usize>) {
+        let width = idx(self.actions);
+        match child_row {
+            None => (core::mem::take(&mut self.root_legal), 0..width),
+            Some(row) => {
+                let from = row.saturating_mul(width);
+                (
+                    core::mem::take(&mut self.child_masks),
+                    from..from.saturating_add(width),
+                )
+            }
+        }
+    }
+
+    /// Returns a row buffer taken by [`Self::take_row`].
+    fn put_row(&mut self, child_row: Option<usize>, buf: Vec<bool>) {
+        match child_row {
+            None => self.root_legal = buf,
+            Some(_) => self.child_masks = buf,
+        }
     }
 
     /// The legal joints in a row: the length of its block.
     pub(crate) fn row_len(&self, child_row: Option<usize>) -> u32 {
-        let n = (0..self.actions)
-            .filter(|&a| self.row_legal(child_row, a))
-            .count();
+        let width = idx(self.actions);
+        let row = match child_row {
+            None => self.root_legal.get(..width),
+            Some(row) => {
+                let from = row.saturating_mul(width);
+                self.child_masks.get(from..from.saturating_add(width))
+            }
+        };
+        let n = row.map_or(0, |r| r.iter().filter(|&&legal| legal).count());
         u32::try_from(n).unwrap_or(0)
     }
 
@@ -751,11 +786,10 @@ where
             }
             idx(first)
         };
+        let (buf, range) = self.take_row(child_row);
+        let row = buf.get(range).unwrap_or(&[]);
         let mut len = 0usize;
-        for a in 0..self.actions {
-            if !self.row_legal(child_row, a) {
-                continue;
-            }
+        for (a, _) in (0u32..).zip(row).filter(|&(_, &legal)| legal) {
             let i = base.saturating_add(len);
             if journal {
                 self.touch_edge(i);
@@ -769,6 +803,7 @@ where
             }
             len += 1;
         }
+        self.put_row(child_row, buf);
         if let Some(n) = self.node_mut(slot) {
             n.len = u32::try_from(len).unwrap_or(0);
             n.evaluated = false;
@@ -1059,19 +1094,25 @@ where
         // `Node::FREE` has no block (`len` 0): the region's entries are
         // dead until the slot gets a new one. With an edge capacity the
         // block returns to its free list first.
-        if self.lists.is_some()
-            && let Some(&Node { first, len, .. }) = self.node(slot)
-        {
-            self.free_block(first, len);
-        }
-        let Some(n) = self.node_mut(slot) else {
+        let Some(&Node {
+            first,
+            len,
+            generation,
+            ..
+        }) = self.node(slot)
+        else {
             return;
         };
-        let retired = n.generation == u32::MAX;
-        *n = Node {
-            generation: n.generation.saturating_add(1),
-            ..Node::FREE
-        };
+        if self.lists.is_some() {
+            self.free_block(first, len);
+        }
+        let retired = generation == u32::MAX;
+        if let Some(n) = self.node_mut(slot) {
+            *n = Node {
+                generation: generation.saturating_add(1),
+                ..Node::FREE
+            };
+        }
         if !retired {
             self.free_push(slot);
         }
