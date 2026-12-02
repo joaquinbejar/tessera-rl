@@ -175,8 +175,10 @@ open(p,'w').write(s.replace(old,'let (row, col) = FREE.get(draw % FREE.len()).co
 c=open(t).read(); assert 'unwrap_used = \"deny\"\n' in c
 open(t,'w').write(c.replace('unwrap_used = \"deny\"\n',''))"
 
-[ "$(leaked)" = "$leaked_before" ] || {
-    leaked >&2
+# Only new entries count: another process may remove an old one meanwhile.
+new_leaks="$(LC_ALL=C comm -13 <(printf '%s\n' "$leaked_before") <(leaked) | sed '/^$/d')"
+[ -z "$new_leaks" ] || {
+    echo "$new_leaks" >&2
     die "a grade copy was left in $outer"
 }
 ok "no grade copy left in $outer"
