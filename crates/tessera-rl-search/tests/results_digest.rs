@@ -128,6 +128,8 @@ fn record_connect4(moves: &str) -> Record<Connect4> {
 std::thread_local! {
     /// Whether this test thread builds its pools with an edge capacity.
     static LISTS: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    /// Trees observed with an edge allocator in the current scenario.
+    static ARENA_TREES: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
 }
 
 /// Ample edge entries per node slot: at least `J` in every scenario.
@@ -140,7 +142,7 @@ fn options(capacity: u32, batch: u32, eviction: Eviction) -> SearchOptions {
     );
     o.eviction = eviction;
     if LISTS.with(core::cell::Cell::get) {
-        o.edge_capacity = NonZeroU32::new(capacity * ENTRIES_PER_SLOT);
+        o.edge_capacity = NonZeroU32::new(capacity.checked_mul(ENTRIES_PER_SLOT).unwrap());
     }
     o
 }
@@ -178,6 +180,12 @@ where
         >,
     M: MaskProvider<E>,
 {
+    // With the switch on, every observed tree must run the allocator, or
+    // the comparison with DIGEST825 would be vacuous.
+    if LISTS.with(core::cell::Cell::get) {
+        assert!(tree.pool().arena_stats().is_some(), "a tree without Lists");
+        ARENA_TREES.with(|n| n.set(n.get() + 1));
+    }
     let actions = tree.pool().actions();
     let mut visits = vec![0u32; usize::try_from(actions).unwrap()];
     tree.root_visits(&mut visits);
@@ -395,8 +403,14 @@ fn print_matrix(tag: &str) {
     ];
     let mut all = Digest(0xcbf2_9ce4_8422_2325);
     for (name, run) in scenarios {
+        ARENA_TREES.with(|n| n.set(0));
         let value = run();
         eprintln!("{tag} {name} {value:016x}");
+        if LISTS.with(core::cell::Cell::get) {
+            let trees = ARENA_TREES.with(core::cell::Cell::get);
+            assert!(trees > 0, "{name}: no tree observed");
+            eprintln!("ARENA826 {name} trees={trees}");
+        }
         all.u64(value);
     }
     eprintln!("{tag} all {:016x}", all.0);
