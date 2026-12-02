@@ -169,7 +169,7 @@ class Env:
     def __init__(self, pool: _env.Env):
         if pool.mode != "sync" or pool.outputs != "owned":
             raise _native.ArgumentError("tessera_rl.jax needs a sync pool with owned outputs")
-        if pool.action_bounds is not None:
+        if pool.action_continuous:
             raise _native.ArgumentError("tessera_rl.jax is discrete only")
         if len(pool.action_nvec) > 1:
             raise _native.ArgumentError("tessera_rl.jax takes one action head; the pool has several")

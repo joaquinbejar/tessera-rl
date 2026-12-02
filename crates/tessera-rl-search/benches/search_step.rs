@@ -2,22 +2,53 @@
 
 //! Search costs on Connect Four: one batched expansion of the root's 7
 //! children, and one PUCT call of 256 simulations (selection, batched
-//! expansion, evaluation by a uniform evaluator, and backup).
+//! expansion, evaluation by a uniform evaluator, and backup) in a pool of
+//! 1024 nodes and in one of 262144, the same call on a full tree of 1024
+//! and of 16384 nodes under `Eviction::Oldest`, an expansion of 64
+//! children whose plan needs 64 victims, and (#825) an 800-simulation
+//! call with batches of 16, Gumbel roots of 4 and 7 considered actions,
+//! and a call that fails and rolls back.
 
 #![expect(clippy::unwrap_used, reason = "bench setup unwraps")]
 
 use core::num::NonZeroU32;
+use std::collections::VecDeque;
 use std::hint::black_box;
+use std::time::{Duration, Instant};
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use tessera_rl_engine::{EnvPool, Masked, PoolOptions, Record, Reseed};
 use tessera_rl_games::{Connect4, Connect4Config};
 use tessera_rl_num::identity::Seed;
 use tessera_rl_search::{
-    Evaluator, EvaluatorError, Eviction, Mcts, PuctConfig, SearchOptions, SearchPool,
+    Evaluator, EvaluatorError, Eviction, GumbelConfig, Mcts, NodeHandle, PuctConfig, RootSelection,
+    SearchOptions, SearchPool,
 };
 
 struct Uniform;
+
+/// Uniform priors; fails at batch `at` of a call (counted from 1).
+struct FailAt {
+    batches: u32,
+    at: u32,
+}
+
+impl Evaluator<Connect4> for FailAt {
+    fn evaluate(
+        &mut self,
+        leaves: &[Record<Connect4>],
+        priors: &mut [f64],
+        values: &mut [f64],
+    ) -> Result<(), EvaluatorError> {
+        self.batches += 1;
+        if self.batches == self.at {
+            return Err(EvaluatorError::Failed {
+                reason: "injected".to_owned(),
+            });
+        }
+        Uniform.evaluate(leaves, priors, values)
+    }
+}
 
 impl Evaluator<Connect4> for Uniform {
     fn evaluate(
@@ -48,7 +79,42 @@ fn pool(capacity: u32, batch: u32) -> SearchPool<Connect4, Masked> {
         NonZeroU32::new(batch).unwrap(),
     );
     o.eviction = Eviction::Oldest;
+    // The large pool of the capacity case is above the default budget.
+    o.budget_bytes = 1 << 34;
     SearchPool::new(Connect4Config {}, o, &root(), EnvPool::with_masks).unwrap()
+}
+
+/// Edges of the fourth ply below the root (2401), and a pool of capacity
+/// 2737 holding every node of the first three plies (held, so never
+/// evicted) and all fourth-ply leaves but the last 64 (#823).
+fn many_victims_pool() -> (SearchPool<Connect4, Masked>, Vec<(NodeHandle, u32)>) {
+    let mut s = pool(2_737, 64);
+    let children = |frontier: &[NodeHandle]| -> Vec<(NodeHandle, u32)> {
+        frontier
+            .iter()
+            .flat_map(|&h| (0..7).map(move |a| (h, a)))
+            .collect()
+    };
+    let mut frontier = vec![s.root()];
+    for _ in 0..3 {
+        let mut next = Vec::new();
+        for chunk in children(&frontier).chunks(64) {
+            let mut out = vec![s.root(); chunk.len()];
+            s.expand(chunk, &mut out).unwrap();
+            next.extend_from_slice(&out);
+        }
+        for &h in &next {
+            s.hold(h).unwrap();
+        }
+        frontier = next;
+    }
+    let edges = children(&frontier);
+    let (built, _) = edges.split_at(edges.len() - 64);
+    for chunk in built.chunks(64) {
+        let mut out = vec![s.root(); chunk.len()];
+        s.expand(chunk, &mut out).unwrap();
+    }
+    (s, edges)
 }
 
 fn bench(c: &mut Criterion) {
@@ -66,17 +132,137 @@ fn bench(c: &mut Criterion) {
     });
     let mut cfg = PuctConfig::default();
     cfg.simulations = 256;
-    let mut m = Mcts::new(pool(1_024, 8), cfg).unwrap();
     let start = root();
-    group.bench_function("puct_256", |b| {
+    // The call's fixed cost against the pool's capacity (#818): the same
+    // search in a small pool and in one 256 times larger.
+    for (name, capacity) in [("puct_256", 1_024), ("puct_256_cap_262144", 262_144)] {
+        let mut m = Mcts::new(pool(capacity, 8), cfg).unwrap();
+        group.bench_function(name, |b| {
+            b.iter(|| {
+                m.pool_mut().set_root(&start).unwrap();
+                m.run(&mut Uniform).unwrap();
+                black_box(m.select_action(0.0).unwrap());
+            });
+        });
+    }
+    // A full tree under Eviction::Oldest (#823): the tree persists across
+    // iterations, so after the warm-up expansions evict.
+    for capacity in [1_024u32, 16_384] {
+        let mut m = Mcts::new(pool(capacity, 8), cfg).unwrap();
+        m.pool_mut().set_root(&start).unwrap();
+        // Warm-up: about twice the capacity in new nodes (up to 256 per
+        // call), so the pool has filled and is evicting.
+        for _ in 0..=(2 * capacity / 256) {
+            m.run(&mut Uniform).unwrap();
+        }
+        group.bench_function(format!("puct_256_full_oldest_{capacity}"), |b| {
+            b.iter(|| {
+                m.run(&mut Uniform).unwrap();
+                black_box(m.select_action(0.0).unwrap());
+            });
+        });
+    }
+    // Many victims per plan (#823): every inner node is held, so each
+    // expansion of 64 children into a full pool evicts the 64 oldest
+    // fourth-ply leaves, one slot each. The evicted leaves' edges are the
+    // next iteration's requests, so the pool stays full and the plan
+    // always needs 64 victims.
+    let (mut s, edges) = many_victims_pool();
+    let (built, rest) = edges.split_at(edges.len() - 64);
+    let mut live: VecDeque<_> = built.iter().copied().collect();
+    let mut pending: VecDeque<_> = rest.iter().copied().collect();
+    live.reserve(64);
+    pending.reserve(64);
+    let mut requests = Vec::with_capacity(64);
+    let mut out = vec![s.root(); 64];
+    group.bench_function("expand_64_many_victims", |b| {
+        b.iter(|| {
+            requests.clear();
+            requests.extend(pending.drain(..));
+            s.expand(black_box(&requests), &mut out).unwrap();
+            pending.extend(live.drain(..64));
+            live.extend(requests.iter().copied());
+            black_box(out.first().copied());
+        });
+    });
+    group.finish();
+}
+
+/// ADR-0104 PR 1 (#825): setting the root alone and a call with it
+/// untimed (the probe), B1 (a longer call with batches of 16), B4 (Gumbel
+/// roots) and B5 (failing calls with their rollback).
+fn bench_arena(c: &mut Criterion) {
+    let mut group = c.benchmark_group("search");
+    let mut cfg = PuctConfig::default();
+    cfg.simulations = 256;
+    let start = root();
+    // The probe: setting the root alone, and the same 256-simulation call
+    // with its set_root outside the timed region.
+    let mut m = Mcts::new(pool(1_024, 8), cfg).unwrap();
+    group.bench_function("set_root_1024", |b| {
+        b.iter(|| {
+            black_box(m.pool_mut().set_root(black_box(&start)).unwrap());
+        });
+    });
+    group.bench_function("puct_256_run_only", |b| {
+        b.iter_custom(|iters| {
+            let mut total = Duration::ZERO;
+            for _ in 0..iters {
+                m.pool_mut().set_root(&start).unwrap();
+                let begun = Instant::now();
+                m.run(&mut Uniform).unwrap();
+                black_box(m.select_action(0.0).unwrap());
+                total += begun.elapsed();
+            }
+            total
+        });
+    });
+    // ADR-0104 PR 1 (#825): B1, a longer call with larger batches.
+    let mut long_cfg = PuctConfig::default();
+    long_cfg.simulations = 800;
+    long_cfg.batch_size = 16;
+    let mut m = Mcts::new(pool(4_096, 16), long_cfg).unwrap();
+    group.bench_function("puct_800_b16", |b| {
         b.iter(|| {
             m.pool_mut().set_root(&start).unwrap();
             m.run(&mut Uniform).unwrap();
             black_box(m.select_action(0.0).unwrap());
         });
     });
+    // B4: a Gumbel root considering 4 and all 7 actions.
+    for considered in [4u32, 7] {
+        let mut gumbel = GumbelConfig::default();
+        gumbel.m = considered;
+        let mut gumbel_cfg = PuctConfig::default();
+        gumbel_cfg.simulations = 256;
+        gumbel_cfg.root = RootSelection::Gumbel(gumbel);
+        let mut m = Mcts::new(pool(1_024, 8), gumbel_cfg).unwrap();
+        group.bench_function(format!("gumbel_256_m{considered}"), |b| {
+            b.iter(|| {
+                m.pool_mut().set_root(&start).unwrap();
+                m.run(&mut Uniform).unwrap();
+                black_box(m.select_action(0.0).unwrap());
+            });
+        });
+    }
+    // B5: a call whose evaluator fails at batch `fail_at` (cycling 1 to 4), with
+    // its rollback, on a tree kept across calls.
+    let mut m = Mcts::new(pool(1_024, 8), cfg).unwrap();
+    m.pool_mut().set_root(&start).unwrap();
+    m.run(&mut Uniform).unwrap();
+    let mut fail_at = 0u32;
+    group.bench_function("puct_256_rollback", |b| {
+        b.iter(|| {
+            fail_at = fail_at % 4 + 1;
+            let failed = m.run(&mut FailAt {
+                batches: 0,
+                at: fail_at,
+            });
+            black_box(failed.is_err());
+        });
+    });
     group.finish();
 }
 
-criterion_group!(benches, bench);
+criterion_group!(benches, bench, bench_arena);
 criterion_main!(benches);

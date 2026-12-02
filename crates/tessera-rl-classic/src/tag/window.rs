@@ -114,8 +114,8 @@ mod tests {
     /// A state with every slot placed by `place(slot)` and the given caught set.
     fn state(place: impl Fn(usize) -> [i16; 2], caught: &[usize], agents: usize) -> TagState {
         let mut s = TagState::default();
-        for i in 0..agents {
-            s.pos[i] = place(i);
+        for (i, pos) in s.pos.iter_mut().enumerate().take(agents) {
+            *pos = place(i);
         }
         for &i in caught {
             s.caught[i] = Bool8::TRUE;
