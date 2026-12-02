@@ -141,9 +141,8 @@ impl Ref {
 
     fn stones(&self) -> [u64; 2] {
         let mut out = [0; 2];
-        for row in 0..8 {
-            for col in 0..8 {
-                let v = self.board[row][col];
+        for (row, cells) in self.board.iter().enumerate() {
+            for (col, &v) in cells.iter().enumerate() {
                 if v != 0 {
                     out[usize::from(v - 1)] |= 1u64 << (row * 8 + col);
                 }

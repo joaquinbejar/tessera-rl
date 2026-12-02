@@ -37,10 +37,18 @@ The Tessera crates come from a local checkout, by path (`--tessera-path`).
 Before publishing, depend on a released version instead.
 {{/path_deps}}
 {{^path_deps}}
+{{#caret}}
+The Tessera crates are required as `"{{tessera_req}}"`, a caret on the
+version of the `cargo-tessera` that scaffolded this crate: their stable API
+holds across a major version (ADR-0094; see the API stability page).
+`cargo update` moves them together; run `cargo tessera check` after.
+{{/caret}}
+{{^caret}}
 The Tessera crates are pinned to exactly `={{tool_version}}`, the version
 of the `cargo-tessera` that scaffolded this crate. The API is not stable
 before 1.0 and a minor release may change it, so move every `tessera-rl*`
 dependency to a new version together, and run `cargo tessera check` after.
+{{/caret}}
 {{/path_deps}}
 
 ## Checks

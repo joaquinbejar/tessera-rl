@@ -140,11 +140,16 @@ def test_single_env_accepts_scalar_and_one_element(monkeypatch, action):
     e.close()
 
 
-def test_pettingzoo_refuses_continuous(monkeypatch):
+def test_pettingzoo_takes_continuous_and_clips(monkeypatch):
     pz = pytest.importorskip("tessera_rl.pz")
     monkeypatch.setitem(pz._ENVS, ID, (_native._make_continuous_probe, {"parallel"}))
-    with pytest.raises(_native.ArgumentError, match="continuous"):
-        pz.parallel_env(ID)
+    e = pz.parallel_env(ID)
+    e.reset()
+    (agent,) = e.agents
+    assert e.action_space(agent).shape == (1,)
+    assert "action_mask" not in e.observation_space(agent).spaces
+    assert bits([e.step({agent: np.array([3.0])})[1][agent]]) == bits([2.0])
+    e.close()
 
 
 def test_jax_refuses_continuous():

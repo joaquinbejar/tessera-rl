@@ -313,7 +313,14 @@ fn digest_in_pieces(data: &[u8], cuts: &[usize]) -> u64 {
 #[test]
 fn test_hash_sink_two_way_split_at_every_boundary_matches_one_shot() {
     let b = HashSink::BUFFER_LEN;
-    for len in [b - 1, b, b + 1, 2 * b, 2 * b + 3, 3 * b + 1] {
+    // Every cut hashes the whole input: quadratic. Under Miri the lengths
+    // around one buffer only (#854); natively up to three buffers.
+    let lens: &[usize] = if cfg!(miri) {
+        &[b - 1, b, b + 1]
+    } else {
+        &[b - 1, b, b + 1, 2 * b, 2 * b + 3, 3 * b + 1]
+    };
+    for &len in lens {
         let data = sanity_buffer(len);
         let want = tessera_rl_core::encoding::checksum(&data);
         for cut in 0..=len {
@@ -373,6 +380,9 @@ fn test_hash_sink_empty_writes_change_nothing() {
 }
 
 proptest::proptest! {
+    // 256 cases natively; 8 under Miri, where one case takes about 4 s (#854).
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(if cfg!(miri) { 8 } else { 256 }))]
+
     #[test]
     fn test_hash_sink_random_splits_match_one_shot(
         data in proptest::collection::vec(proptest::num::u8::ANY, 0..3000),
