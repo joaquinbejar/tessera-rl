@@ -217,6 +217,7 @@ the API is not stable, and any 0.x release may break it.
 
 ### Fixed
 
+- The two pilot tests of `tests/python/test_orphan.py` that refuse every group kill also pin `ps` to show a running member, so they again test #202's fail-closed case; since #808/#809 a refused group with no running member counts as gone, which made them fail on Linux (`py-test-torch`). `orphan.py` is unchanged.
 - `scripts/check_onnx_skips.py` expects the Windows-only ONNX test to skip on the Linux `python-onnx` job, with its reason, so the job passes again; broken since #648.
 - `crates/tessera-rl/tests/unwind_safety.rs` builds without the `search` feature: the `LeafBatch` check is gated on it, so `cargo check -p tessera-rl --no-default-features --all-targets` (the `facade-features` CI job) compiles again; broken since #716.
 - `scripts/check_simd_disasm.py` finds the emitted assembly under both build layouts: cargo 1.100 writes it to `release/build/<crate>/<hash>/out` instead of `release/deps`, so the check found no file (#812).
