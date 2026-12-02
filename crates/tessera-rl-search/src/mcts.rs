@@ -410,7 +410,7 @@ where
 
     /// Whether `slot` has priors (it was evaluated).
     fn evaluated(&self, slot: u32) -> bool {
-        (0..self.pool.actions).any(|a| self.pool.edge(slot, a).is_some_and(|e| e.legal))
+        self.pool.node(slot).is_some_and(|n| n.evaluated)
     }
 
     /// The search stream of call `calls`: the root instance's identity
@@ -674,18 +674,22 @@ where
         self.store_root()
     }
 
-    /// Writes `self.priors` and `self.legal` into `slot`'s edges.
+    /// Writes `self.priors` into `slot`'s block and marks it evaluated.
+    /// `self.legal` is the row the block was made from (ADR-0106 decision
+    /// 1): the joints of the block are exactly its legal ones.
     fn write_priors(&mut self, slot: u32) {
-        for a in 0..self.pool.actions {
-            let (p, l) = (
-                self.priors.get(idx(a)).copied().unwrap_or(0.0),
-                self.legal.get(idx(a)).copied().unwrap_or(false),
-            );
-            if let Some(e) = self.pool.edge_mut(slot, a) {
-                e.prior = p;
-                e.legal = l;
-            }
-        }
+        debug_assert!(
+            {
+                let (actions, _) = self.pool.block(slot);
+                let legal = (0u32..)
+                    .zip(&self.legal)
+                    .filter(|&(_, &l)| l)
+                    .map(|(a, _)| a);
+                actions.iter().copied().eq(legal)
+            },
+            "the block's joints are the evaluated legal row"
+        );
+        self.pool.write_block_priors(slot, &self.priors);
     }
 
     /// The root priors of this call: the tree's, with noise mixed in over
@@ -700,15 +704,18 @@ where
             g.begin(rng, |a| {
                 u32::try_from(a)
                     .ok()
-                    .and_then(|a| pool.edge(root, a))
-                    .map_or((0.0, false), |e| (e.prior, e.legal))
+                    .and_then(|a| {
+                        pool.edge(root, a)
+                            .map(|e| (e.prior, pool.is_legal(root, a)))
+                    })
+                    .unwrap_or((0.0, false))
             });
         }
         let Some(noise) = self.cfg.noise else {
             return;
         };
         let legal = (0..self.pool.actions)
-            .filter(|&a| self.pool.edge(root, a).is_some_and(|e| e.legal))
+            .filter(|&a| self.pool.is_legal(root, a))
             .count();
         let Some(sample) = self.noise.get_mut(..legal) else {
             return;
@@ -716,7 +723,7 @@ where
         dirichlet(noise.alpha, rng, sample);
         let mut k = 0;
         for a in 0..self.pool.actions {
-            if !self.pool.edge(root, a).is_some_and(|e| e.legal) {
+            if !self.pool.is_legal(root, a) {
                 continue;
             }
             let eta = self.noise.get(k).copied().unwrap_or(0.0);
@@ -727,25 +734,27 @@ where
         }
     }
 
-    /// The selected action at `slot`, or `None` if no edge is legal.
-    fn select(&self, slot: u32) -> Option<u32> {
+    /// The selected action at `slot` with its arena position, or `None`
+    /// if no edge is legal.
+    fn select(&self, slot: u32) -> Option<(u32, usize)> {
         let root = slot == self.pool.root;
+        // An unevaluated node has no legal edge (ADR-0106 decision 2).
+        if !self.evaluated(slot) {
+            return None;
+        }
+        let (actions, edges) = self.pool.block(slot);
+        let base = self.pool.block_base(slot);
         let mut total = 0u64;
-        for a in 0..self.pool.actions {
-            if let Some(e) = self.pool.edge(slot, a) {
-                total += u64::from(e.visits) + u64::from(e.virtual_loss);
-            }
+        for e in edges {
+            total += u64::from(e.visits) + u64::from(e.virtual_loss);
         }
         #[expect(
             clippy::cast_precision_loss,
             reason = "visit counts are far below 2^53"
         )]
         let sqrt_n = (total as f64).sqrt();
-        let mut best: Option<(f64, u32)> = None;
-        for a in 0..self.pool.actions {
-            let Some(e) = self.pool.edge(slot, a).filter(|e| e.legal) else {
-                continue;
-            };
+        let mut best: Option<(f64, u32, usize)> = None;
+        for (k, (&a, e)) in actions.iter().zip(edges).enumerate() {
             let n = count(e.visits) + count(e.virtual_loss);
             let q = if n == 0.0 {
                 self.cfg.fpu
@@ -767,18 +776,18 @@ where
                 e.prior
             };
             let score = q + self.cfg.c_puct * p * sqrt_n / (1.0 + n);
-            if best.is_none_or(|(s, _)| score > s) {
-                best = Some((score, a));
+            if best.is_none_or(|(s, _, _)| score > s) {
+                best = Some((score, a, base.saturating_add(k)));
             }
         }
-        best.map(|(_, a)| a)
+        best.map(|(_, a, i)| (a, i))
     }
 
-    /// Adds the configured virtual loss to edge `(slot, action)` only:
-    /// selection calls it once per edge of the path.
-    fn add_virtual_loss(&mut self, slot: u32, action: u32) -> Result<(), SearchError> {
+    /// Adds the configured virtual loss to the edge at arena position `i`
+    /// only: selection calls it once per edge of the path.
+    fn add_virtual_loss(&mut self, i: usize) -> Result<(), SearchError> {
         let vl = self.cfg.virtual_loss;
-        let Some(e) = self.pool.edge_mut(slot, action) else {
+        let Some(e) = self.pool.edge_at_mut(i) else {
             return Err(SearchError::VisitsExhausted);
         };
         let Some(next) = e.virtual_loss.checked_add(vl) else {
@@ -792,22 +801,26 @@ where
     /// that ends with edge `(slot, action)`, up to the root.
     fn remove_path_virtual_loss(&mut self, slot: u32, action: u32) -> Result<(), SearchError> {
         let vl = self.cfg.virtual_loss;
-        let (mut s, mut a) = (slot, action);
+        let (mut s, mut a, mut from) = (slot, action, NONE);
         loop {
-            let Some(e) = self.pool.edge_mut(s, a) else {
+            let Some(e) = self
+                .pool
+                .path_pos(s, a, from)
+                .and_then(|i| self.pool.edge_at_mut(i))
+            else {
                 return Err(SearchError::VisitsExhausted);
             };
             let Some(next) = e.virtual_loss.checked_sub(vl) else {
                 return Err(SearchError::VisitsExhausted);
             };
             e.virtual_loss = next;
-            let Some(node) = self.pool.node(s) else {
+            let Some(&node) = self.pool.node(s) else {
                 break;
             };
             if node.parent == NONE {
                 break;
             }
-            (s, a) = (node.parent, node.action);
+            (s, a, from) = (node.parent, node.action, s);
         }
         Ok(())
     }
@@ -821,14 +834,16 @@ where
             let forced = self.gumbel.as_ref().map(|g| g.action(self.leaves.len()));
             let leaf = loop {
                 let pick = match forced {
-                    Some(f) if s == self.pool.root => f,
+                    Some(f) if s == self.pool.root => {
+                        f.and_then(|a| self.pool.edge_pos(s, a).map(|i| (a, i)))
+                    }
                     _ => self.select(s),
                 };
-                let Some(a) = pick else {
+                let Some((a, i)) = pick else {
                     return Err(SearchError::TerminalNode);
                 };
-                self.add_virtual_loss(s, a)?;
-                let child = self.pool.edge(s, a).map_or(NONE, |e| e.child);
+                self.add_virtual_loss(i)?;
+                let child = self.pool.edges.get(i).map_or(NONE, |e| e.child);
                 if child == NONE {
                     break Leaf::Edge {
                         parent: s,
@@ -1159,9 +1174,14 @@ where
                 continue;
             }
             let (mut s, mut a, mut v) = self.leaf_value(leaf)?;
+            let mut from = NONE;
             loop {
                 let vl = self.cfg.virtual_loss;
-                let Some(e) = self.pool.edge_mut(s, a) else {
+                let Some(e) = self
+                    .pool
+                    .path_pos(s, a, from)
+                    .and_then(|i| self.pool.edge_at_mut(i))
+                else {
                     return Err(SearchError::VisitsExhausted);
                 };
                 let Some(next) = e.virtual_loss.checked_sub(vl) else {
@@ -1183,7 +1203,7 @@ where
                 if here != up {
                     v = -v;
                 }
-                (s, a) = (node.parent, node.action);
+                (s, a, from) = (node.parent, node.action, s);
             }
         }
         Ok(())
@@ -1238,7 +1258,11 @@ where
                 return Err(non_finite(child, ReturnSource::Overflow));
             }
             let vl = self.cfg.virtual_loss;
-            let Some(edge) = self.pool.edge_mut(parent, action) else {
+            let Some(edge) = self
+                .pool
+                .path_pos(parent, action, child)
+                .and_then(|i| self.pool.edge_at_mut(i))
+            else {
                 return Err(SearchError::VisitsExhausted);
             };
             let total = edge.value + ret;

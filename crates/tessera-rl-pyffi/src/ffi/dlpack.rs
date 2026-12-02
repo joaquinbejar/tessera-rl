@@ -219,8 +219,12 @@ fn export(
 
 /// A capsule exporting `src`: versioned (with the read-only flag when
 /// `read_only`) or legacy. A legacy capsule cannot carry the flag, so its
-/// consumer gets a writable alias: writing through it corrupts the outputs
-/// until the next call overwrites them.
+/// consumer gets a writable alias: writing through it breaks the borrow
+/// rules and corrupts the outputs (never the engine's records, which the
+/// engine reads instead) until a call rewrites those rows. The `alive`,
+/// `acting` and `generations` rows are rewritten only by a reset, a
+/// restore, a fork, an import or a step whose agent event changes them
+/// (#817), so a write there can outlast several steps.
 pub(crate) fn capsule<'py>(
     g: Gil<'py>,
     src: &Source<'_>,

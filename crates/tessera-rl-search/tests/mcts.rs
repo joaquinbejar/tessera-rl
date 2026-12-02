@@ -153,10 +153,13 @@ fn test_mcts_canned_visit_counts_under_eviction_match_the_golden() {
 }
 
 // Pinned on macOS arm64; the same on Linux x86-64 and arm64 (see the PR).
+// The tree hashes were re-baselined on Linux x86-64 (rustc 1.99.1) by #825:
+// `tree_hash` hashes each node's edge block (ADR-0104 decision 9); the
+// visit counts are unchanged.
 const GOLDEN_VISITS: [u32; 7] = [1, 142, 18, 3, 69, 3, 20];
-const GOLDEN_TREE: u64 = 3_392_156_604_488_121_207;
+const GOLDEN_TREE: u64 = 3_347_348_890_849_043_357;
 const GOLDEN_EVICTED_VISITS: [u32; 7] = [1, 157, 3, 4, 86, 2, 3];
-const GOLDEN_EVICTED_TREE: u64 = 7_631_716_779_206_222_123;
+const GOLDEN_EVICTED_TREE: u64 = 13_128_204_037_341_580_060;
 
 #[test]
 fn test_mcts_is_deterministic_run_to_run() {

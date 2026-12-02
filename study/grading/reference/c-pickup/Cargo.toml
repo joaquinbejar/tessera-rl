@@ -7,7 +7,7 @@ name = "study-ref-c"
 description = "A Tessera environment: study-ref-c/StudyRefC-v1"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.95"
+rust-version = "1.96"
 publish = false
 
 # Read by `cargo tessera check`.

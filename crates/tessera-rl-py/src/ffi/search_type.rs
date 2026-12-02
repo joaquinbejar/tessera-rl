@@ -97,7 +97,7 @@ static METHODS: MethodTable<SearchBody> = MethodTable::new(&[
         c"set_root",
         c"set_root($self, record, /)\n--\n\nset_root(record: bytes): replaces the tree by this root.",
     ),
-    MethodRow::varargs::<RunM>(c"run", c"run($self, evaluator, /)\n--\n\nrun(evaluator): one search call (all or nothing)."),
+    MethodRow::varargs::<RunM>(c"run", c"run($self, evaluator, hashes=True, /)\n--\n\nrun(evaluator, hashes=True): one search call (all or nothing); with hashes=False the evaluator gets None for the leaf hashes."),
     MethodRow::noargs::<RootVisitsM>(c"root_visits", c"root_visits($self, /)\n--\n\nThe root's visit counts."),
     MethodRow::varargs::<SelectActionM>(
         c"select_action",
