@@ -229,11 +229,13 @@ fn test_arena_strict_edges_exhausted_by_expand_leaves_tree_unchanged() {
     // The arena holds only the root's block (J entries).
     let mut s = pool(16, 1, Eviction::Strict, Some(7));
     let root = s.root();
-    let hash = s.tree_hash();
+    let (hash, scalars) = (s.tree_hash(), s.list_scalars());
     let mut out = [root];
     let err = s.expand(&[(root, 3)], &mut out).unwrap_err();
     assert_eq!(err, SearchError::EdgesExhausted { needed: 7, free: 0 });
     assert_eq!(s.tree_hash(), hash);
+    // The hash does not cover the scalars (ADR-0104 decision 9).
+    assert_eq!(s.list_scalars(), scalars);
     assert!(!s.journal.on());
 }
 
@@ -259,8 +261,12 @@ fn test_arena_edge_capacity_below_actions_is_refused() {
 
 #[test]
 fn test_arena_failed_run_restores_bit_identical_tree() {
-    // Tight arenas: failed calls roll back pops, splits, edge evictions
-    // and resets.
+    // Tight arenas: failed calls roll back pops, splits and edge evictions
+    // (a call cannot reset the allocator: the root's block stays live;
+    // the reset is rolled back in the direct journal test below). The
+    // diagnostics are not rolled back, so their growth across failed
+    // calls shows those paths ran.
+    let mut exercised = 0u64;
     for (capacity, edges) in [(24u32, 84u32), (48, 168), (96, 336)] {
         for seed in 0..12u32 {
             let cfg = PuctConfig {
@@ -274,8 +280,12 @@ fn test_arena_failed_run_restores_bit_identical_tree() {
             }
             let before = m.pool().tree_hash();
             let scalars = m.pool().list_scalars();
+            let stats = m.pool().arena_stats().unwrap();
             let at = seed % 4 + 1;
             assert!(m.run(&mut FailAt { calls: 0, at }).is_err());
+            let after = m.pool().arena_stats().unwrap();
+            exercised += (after.edge_evictions - stats.edge_evictions)
+                + (after.best_fit_hits - stats.best_fit_hits);
             assert_eq!(m.pool().tree_hash(), before, "cap {capacity} seed {seed}");
             assert_eq!(m.pool().list_scalars(), scalars);
             check_arena(m.pool());
@@ -283,4 +293,64 @@ fn test_arena_failed_run_restores_bit_identical_tree() {
             check_arena(m.pool());
         }
     }
+    assert!(exercised > 0, "no failed call evicted for edges or split");
+}
+
+#[test]
+fn test_arena_mid_batch_edges_exhausted_rolls_back_earlier_rows() {
+    // Batches of 4 children of 7 edges each in an arena with room for
+    // the root and two of them: rows 0 and 1 get blocks, row 2 fails.
+    // Strict fails at once; Oldest finds nothing evictable (every node
+    // is on a planned parent's path).
+    for eviction in [Eviction::Strict, Eviction::Oldest] {
+        let cfg = PuctConfig {
+            simulations: 16,
+            batch_size: 4,
+            ..PuctConfig::default()
+        };
+        let mut m = Mcts::new(pool(64, 4, eviction, Some(21)), cfg).unwrap();
+        let (hash, scalars) = (m.pool().tree_hash(), m.pool().list_scalars());
+        let err = m.run(&mut ok()).unwrap_err();
+        assert!(
+            matches!(err, SearchError::EdgesExhausted { needed: 7, .. }),
+            "{eviction:?}: {err:?}"
+        );
+        assert_eq!(m.pool().tree_hash(), hash, "{eviction:?}");
+        assert_eq!(m.pool().list_scalars(), scalars, "{eviction:?}");
+        check_arena(m.pool());
+    }
+}
+
+#[test]
+fn test_arena_reset_and_epoch_wrap_inside_a_call_roll_back() {
+    // Unreachable from run and expand (the root's block stays live), so
+    // the journal is driven directly: a listed block, then, inside a
+    // call, freeing the root's block resets the allocator with an epoch
+    // wrap, a block is allocated after it, and the call rolls back.
+    let mut s = pool(16, 1, Eviction::Strict, Some(64));
+    // The last epoch first, so the listed block is current under it.
+    s.lists.as_mut().unwrap().scalars.epoch = u32::MAX;
+    let (block, _) = s.alloc_block(3).unwrap();
+    s.free_block(block, 3);
+    let lists = |s: &Pool| {
+        let mut walked = Vec::new();
+        s.walk_lists(|len, first| walked.push((len, first)));
+        walked
+    };
+    let root = *s.node(s.root).unwrap();
+    let before = (lists(&s), s.tree_hash(), s.list_scalars());
+    let epochs = s.lists.as_ref().unwrap().head_epoch.clone();
+    assert_eq!(before.0, vec![(3, block)]);
+    s.begin();
+    s.free_block(root.first, root.len);
+    let l = s.lists.as_ref().unwrap();
+    assert_eq!(
+        (l.scalars.epoch, l.scalars.live_blocks, l.head(3)),
+        (1, 0, NONE)
+    );
+    assert!(s.alloc_block(5).is_some());
+    s.rollback();
+    assert_eq!((lists(&s), s.tree_hash(), s.list_scalars()), before);
+    assert_eq!(s.lists.as_ref().unwrap().head_epoch, epochs);
+    assert_eq!(s.lists.as_ref().unwrap().scalars.epoch, u32::MAX);
 }

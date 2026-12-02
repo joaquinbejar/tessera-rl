@@ -110,9 +110,11 @@ impl Lists {
         let mut bits = self.nonempty.get(w)? & (u64::MAX << (from % 64));
         loop {
             if bits != 0 {
-                return Some(w * 64 + bits.trailing_zeros() as usize);
+                return w
+                    .checked_mul(64)?
+                    .checked_add(bits.trailing_zeros() as usize);
             }
-            w += 1;
+            w = w.checked_add(1)?;
             bits = *self.nonempty.get(w)?;
         }
     }
@@ -207,9 +209,13 @@ where
             (first, fresh)
         } else {
             let longer = self.lists.as_ref()?.next_nonempty_above(n)?;
-            let first = self.pop_list(longer)?;
+            // Both checks before the pop, so a failure cannot leak a block
+            // (`longer > n`, and a listed block lies inside the arena).
             let rest = longer.checked_sub(n)?;
-            let split = first.checked_add(len)?;
+            let head = self.lists.as_ref()?.head(longer);
+            let split = head.checked_add(len)?;
+            let first = self.pop_list(longer)?;
+            debug_assert_eq!(first, head, "pop_list returns the head");
             self.push_list(split, rest);
             if let Some(l) = self.lists.as_mut() {
                 l.best_fit_hits = l.best_fit_hits.saturating_add(1);
@@ -217,8 +223,13 @@ where
             (first, false)
         };
         if let Some(l) = self.lists.as_mut() {
-            l.scalars.live_blocks = l.scalars.live_blocks.saturating_add(1);
-            l.scalars.free_entries = l.scalars.free_entries.saturating_sub(u64::from(len));
+            // Checked: a wrong count is a bug (a double allocation), which
+            // a debug build stops at; release keeps the old value.
+            let live = l.scalars.live_blocks.checked_add(1);
+            let free = l.scalars.free_entries.checked_sub(u64::from(len));
+            debug_assert!(live.is_some() && free.is_some(), "allocator counts");
+            l.scalars.live_blocks = live.unwrap_or(l.scalars.live_blocks);
+            l.scalars.free_entries = free.unwrap_or(l.scalars.free_entries);
         }
         Some((first, fresh))
     }
@@ -244,8 +255,13 @@ where
         }
         self.push_list(first, idx(len));
         let empty = self.lists.as_mut().is_some_and(|l| {
-            l.scalars.live_blocks = l.scalars.live_blocks.saturating_sub(1);
-            l.scalars.free_entries = l.scalars.free_entries.saturating_add(u64::from(len));
+            // Checked: a wrong count is a bug (a double free), which a
+            // debug build stops at; release keeps the old value.
+            let live = l.scalars.live_blocks.checked_sub(1);
+            let free = l.scalars.free_entries.checked_add(u64::from(len));
+            debug_assert!(live.is_some() && free.is_some(), "allocator counts");
+            l.scalars.live_blocks = live.unwrap_or(l.scalars.live_blocks);
+            l.scalars.free_entries = free.unwrap_or(l.scalars.free_entries);
             l.scalars.live_blocks == 0
         });
         if empty {
@@ -285,7 +301,12 @@ where
         }
         if let Some(l) = self.lists.as_mut() {
             l.scalars.top = 0;
-            l.scalars.epoch = if wraps { 1 } else { l.scalars.epoch + 1 };
+            // `wraps` covers `u32::MAX`, so the add cannot fail.
+            l.scalars.epoch = if wraps {
+                1
+            } else {
+                l.scalars.epoch.checked_add(1).unwrap_or(1)
+            };
             l.scalars.free_entries = u64::from(l.capacity);
             l.resets = l.resets.saturating_add(1);
         }
@@ -305,7 +326,10 @@ where
             while first != NONE && steps < l.capacity {
                 f(n, first);
                 first = self.edge_actions.get(idx(first)).copied().unwrap_or(NONE);
-                steps += 1;
+                let Some(next) = steps.checked_add(1) else {
+                    break;
+                };
+                steps = next;
             }
             len = n;
         }

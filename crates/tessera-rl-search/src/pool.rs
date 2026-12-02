@@ -1694,6 +1694,9 @@ where
             let Some(p) = self.planned.get(row).copied() else {
                 continue;
             };
+            // `plan_evictions` left a free slot per planned child; without
+            // one a reserved block would leak (unreachable).
+            debug_assert!(!self.free.is_empty(), "a free slot per planned child");
             let Some((slot, fresh)) = self.free_pop_fresh() else {
                 continue;
             };
