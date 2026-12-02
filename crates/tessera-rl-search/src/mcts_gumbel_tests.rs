@@ -153,7 +153,8 @@ fn test_gumbel_halving_with_pending_virtual_loss_is_rejected_and_rolled_back() {
     }
     assert_eq!(done, 21);
     let root = m.pool.root;
-    m.add_virtual_loss(root, 3).unwrap();
+    let edge = m.pool.edge_pos(root, 3).unwrap();
+    m.add_virtual_loss(edge).unwrap();
     // A debug build stops at the `debug_assert!`; a release build returns
     // the typed error. Either way nothing is halved.
     let before = m.gumbel.as_ref().unwrap().snapshot();

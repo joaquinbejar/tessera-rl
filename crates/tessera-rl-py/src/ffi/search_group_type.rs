@@ -95,7 +95,7 @@ static METHODS: MethodTable<GroupBody> = MethodTable::new(&[
         c"set_active($self, i, flag, /)\n--\n\nset_active(i, flag: bool): whether slot i takes part in the next call.",
     ),
     MethodRow::varargs::<ActiveM>(c"active", c"active($self, i, /)\n--\n\nactive(i) -> bool"),
-    MethodRow::varargs::<RunM>(c"run", c"run($self, evaluator, /)\n--\n\nrun(evaluator): one group call (all or nothing)."),
+    MethodRow::varargs::<RunM>(c"run", c"run($self, evaluator, hashes=True, /)\n--\n\nrun(evaluator, hashes=True): one group call (all or nothing); with hashes=False the evaluator gets None for the leaf hashes."),
     MethodRow::varargs::<RootVisitsM>(
         c"root_visits",
         c"root_visits($self, i, /)\n--\n\nroot_visits(i): slot i's root visit counts.",

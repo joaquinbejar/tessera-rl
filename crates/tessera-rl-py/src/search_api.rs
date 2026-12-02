@@ -3,7 +3,8 @@
 //! The entry points of `tessera_rl._native.Search` (ADR-0043 section 3),
 //! and the evaluator bridge: each batch calls the Python evaluator through
 //! a callout (ADR-0041), as `evaluator(observations, legal, hashes, n)`
-//! with `bytes`, `bytes`, `bytes` and `int`, and reads back a tuple of two
+//! with `bytes`, `bytes`, `bytes` (`None` under `run(evaluator, False)`,
+//! #819) and `int`, and reads back a tuple of two
 //! `bytes`, the priors (`n * actions` native-byte-order `f64`) and the
 //! values (`n` native-byte-order `f64`). A wrong result type or length is
 //! `EvaluatorError::Shape`; a Python exception is `EvaluatorError::Failed`
@@ -204,6 +205,9 @@ pub(crate) struct PyEval<'a> {
     /// A Python exception raised by the callable, raised again after the
     /// rollback.
     pub(crate) pending: Option<capi::Stashed>,
+    /// `run(..., hashes=...)`: whether the callable receives the leaves'
+    /// record hashes or `None` (#819).
+    pub(crate) hashes: bool,
 }
 
 fn shape(what: String) -> EvaluatorError {
@@ -232,14 +236,20 @@ impl<'a> PyEval<'a> {
     fn call(&mut self, batch: &RawBatch<'_>) -> CResult<Mine<'a>> {
         let g = self.g;
         let legal: Vec<u8> = batch.legal.iter().map(|&l| u8::from(l)).collect();
-        let hashes: Vec<u8> = batch.hashes.iter().flat_map(|h| h.to_le_bytes()).collect();
         let n = u64::try_from(batch.n).unwrap_or(u64::MAX);
         let args = capi::tuple(
             g,
             vec![
                 capi::bytes(g, batch.observations)?,
                 capi::bytes(g, &legal)?,
-                capi::bytes(g, &hashes)?,
+                match &batch.hashes {
+                    Some(h) => {
+                        let bytes: Vec<u8> = h.iter().flat_map(|h| h.to_le_bytes()).collect();
+                        capi::bytes(g, &bytes)?
+                    }
+                    // `hashes=False` (#819): `None` in the same position.
+                    None => capi::none(g),
+                },
                 capi::int_u64(g, n)?,
             ],
         )?;
@@ -248,6 +258,10 @@ impl<'a> PyEval<'a> {
 }
 
 impl BatchEval for PyEval<'_> {
+    fn wants_hashes(&self) -> bool {
+        self.hashes
+    }
+
     fn check(&mut self) -> Result<(), EvaluatorError> {
         // Pending signals (Ctrl-C) before every batch, including batches
         // of terminal leaves only: a handler that raises aborts the call,
@@ -312,13 +326,14 @@ impl BatchEval for PyEval<'_> {
     }
 }
 
-/// `run(evaluator)`: one search call.
+/// `run(evaluator, hashes=True)`: one search call.
 pub(crate) fn run<'py>(g: Gil<'py>, inner: &SearchInner, args: Ref<'_>) -> CResult<Mine<'py>> {
-    let [callable] = one_arg(g, args, "run(evaluator)")?;
+    let (callable, hashes) = run_args(g, args)?;
     let mut eval = PyEval {
         g,
         callable,
         pending: None,
+        hashes,
     };
     let result = inner.with(g, |ops| Ok(ops.run(&mut eval)))?;
     match (result, eval.pending.take()) {
@@ -402,6 +417,17 @@ pub(crate) fn tree_hash<'py>(g: Gil<'py>, inner: &SearchInner) -> CResult<Mine<'
 pub(crate) fn is_privileged<'py>(g: Gil<'py>, inner: &SearchInner) -> CResult<Mine<'py>> {
     let flag = inner.with(g, |ops| Ok(ops.is_privileged()))?;
     Ok(capi::boolean(g, flag))
+}
+
+/// `run`'s positional arguments, `(evaluator, hashes=True)`: the callable
+/// and whether it receives the leaves' record hashes (#819).
+pub(crate) fn run_args<'a>(g: Gil, args: Ref<'a>) -> CResult<(Ref<'a>, bool)> {
+    let signature = "run(evaluator, hashes=True)";
+    match capi::tuple_items(g, args, signature)?.as_slice() {
+        [callable] => Ok((*callable, true)),
+        [callable, flag] => Ok((*callable, capi::to_bool(g, *flag, "hashes")?)),
+        _ => Err(error(g, Kind::Argument, format!("expected {signature}"))),
+    }
 }
 
 /// The single positional argument of `signature`.

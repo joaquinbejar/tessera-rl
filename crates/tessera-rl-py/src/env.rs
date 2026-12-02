@@ -315,6 +315,11 @@ pub(crate) trait PoolOps: Send {
     fn views(&self) -> Option<&std::sync::Arc<crate::view::ViewSet>> {
         None
     }
+    /// The cache of the exports of [`PoolOps::views`] over the storage, for
+    /// borrowed `outputs()` (#824); `None` where views are built per call.
+    fn export_cell(&self) -> Option<&crate::export_cache::ExportCell> {
+        None
+    }
     /// The view set of half `half`'s rows, built once (Pipelined only).
     fn half_views(&self, _half: usize) -> Option<std::sync::Arc<crate::view::ViewSet>> {
         None
@@ -571,6 +576,9 @@ struct Pooled<E: Environment, M: MaskProvider<E>> {
     rec: Option<tessera_rl_engine::replay::DetachedRecorder<E, M, Vec<u8>>>,
     layout: Layout,
     views: Option<std::sync::Arc<crate::view::ViewSet>>,
+    /// The exports of `views` over `storage`, built on the first borrowed
+    /// `outputs()` (#824).
+    exports: crate::export_cache::ExportCell,
     /// Captured while healthy: identity and regions for views, no row values.
     storage: std::sync::Arc<tessera_rl_engine::OutputStorage>,
     /// The configuration and render functions, for an environment that
@@ -795,6 +803,7 @@ where
             cursor: None,
             onnx_loaded: Vec::new(),
             views: crate::view::view_set(&layout).map(std::sync::Arc::new),
+            exports: crate::export_cache::ExportCell::default(),
             layout,
             render: None,
             adaptive: None,
@@ -914,6 +923,10 @@ where
 
     fn views(&self) -> Option<&std::sync::Arc<crate::view::ViewSet>> {
         self.views.as_ref()
+    }
+
+    fn export_cell(&self) -> Option<&crate::export_cache::ExportCell> {
+        Some(&self.exports)
     }
 
     fn reset(&mut self, ids: Option<&[u32]>, seed: &ResetSeed) -> Result<(), BindError> {
@@ -1872,6 +1885,7 @@ where
         rec: None,
         layout,
         views,
+        exports: crate::export_cache::ExportCell::default(),
         storage,
         render,
         adaptive,
