@@ -237,6 +237,7 @@ the API is not stable, and any 0.x release may break it.
 
 ### Fixed
 
+- `integrations/burn/Cargo.lock` lists the `tessera-rl-simd` dependency of `tessera-rl-core` and `tessera-rl-engine` (added in #679), so the burn-check job resolves with `--locked` again; no locked version changes.
 - The nightly Miri job finishes again (#854). Since 2026-11-25 it had run into its 6 h limit in `tessera-rl-core`, before reaching the engine, pyffi, simd and classic steps. The cause was tests added on 2026-11-24 that are slow under Miri:
   - the 16 MiB asset input test (hours), now ignored under Miri with its reason; it runs natively;
   - the per-type `encode_slice` proptests, the hash-sink sweeps and the other core proptests at 256 cases, now 8 or 16 cases and smaller sweeps under Miri. Every test keeps its Miri run, so `core::encoding` and `core::lane_field` stay covered;
