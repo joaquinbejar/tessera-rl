@@ -3,7 +3,12 @@
 //! `make_host` (ADR-0065 item 3), with the factory registered by the glue
 //! rlib this binary references.
 
-#![expect(
+// `allow`, not `expect`, and crate-level as in the engine's `alloc_rings.rs`:
+// whether clippy counts this binary's helper functions as test code (where
+// `allow-unwrap-in-tests` lets them unwrap) differs between toolchains (on
+// 1.100.1 the expectation is unfulfilled, #828), and `clippy::allow_attributes`
+// covers outer attributes only.
+#![allow(
     clippy::unwrap_used,
     reason = "test helpers unwrap: a failure is the assertion"
 )]

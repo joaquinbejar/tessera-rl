@@ -95,8 +95,8 @@ fn test_group_gumbel_want_twice_and_extra_advance_phase_change_nothing() {
     loop {
         let before = snap(&g);
         assert_eq!(snap(&g), before, "want asked twice");
-        for i in 0..g.len() {
-            g.slots[i].advance_phase().unwrap();
+        for slot in &mut g.slots {
+            slot.advance_phase().unwrap();
         }
         assert_eq!(snap(&g), before, "advance_phase between rounds");
         if !g.round(&mut Hashed).unwrap() {
