@@ -107,7 +107,7 @@ tessera-rl = { git = "https://github.com/joaquinbejar/tessera-rl", tag = "v0.3.0
 ```
 
 Depend on the facade `tessera-rl` only: the derive macros resolve their
-paths through it. The minimum supported Rust version is 1.95 (edition
+paths through it. The minimum supported Rust version is 1.96 (edition
 2024).
 
 The Python package is not published to `PyPI` in this release. Build it

@@ -182,6 +182,7 @@ the API is not stable, and any 0.x release may break it.
 
 ### Changed
 
+- The minimum supported Rust version is 1.96 (was 1.95), so that it is at most 4 stable releases behind the newest stable, 1.100, as ADR-0094 item 6 and the release checklist require (#386). It applies to the workspace `rust-version`, CI's `msrv` job, the `cargo tessera new` templates, the host order book example, the Burn integration and the study kit crates.
 - Python borrowed outputs (Sync mode): the exports behind the borrowed views are built once per environment and cloned per call, instead of rebuilt per view per call (region lookup, checks and three allocations per view). Each call still makes new view objects with their own generation (#824).
 - `Env.step`, `reset` and the other calls that return a `Step` wrap borrowed outputs with less per-call Python work (#837): the output mode, the observation leaf names and the field order are set up once per environment, and `Step` is built positionally. Every call still makes one fresh read-only array per native view (same borrow window and `is_stale`), and the returned `Step` is unchanged.
 - Python borrowed outputs: the output dict keys are static C strings, so no key `CString` is allocated per step (#815).
