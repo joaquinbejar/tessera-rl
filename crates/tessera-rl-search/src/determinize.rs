@@ -137,6 +137,7 @@ where
         // node slot takes the determinized record.
         let record = pool.determinize(root, how)?;
         pool.records.fill(record);
+        pool.compute_root_legal(&record)?;
         pool.replace_root(&record)?;
         pool.mode = RootMode::Determinized;
         Ok(pool)
@@ -157,6 +158,7 @@ where
     ) -> Result<Self, SearchError> {
         let mut pool = Self::build_pool(cfg, options, root, &[], build)?;
         pool.resolve_searcher(root, options.searcher, None, true)?;
+        pool.attach_root_block(root)?;
         if !E::PERFECT_INFORMATION {
             pool.mode = RootMode::Privileged;
         }
@@ -203,6 +205,7 @@ where
             return Err(SearchError::NotDeterminized);
         }
         let record = self.determinize(root, how)?;
+        self.compute_root_legal(&record)?;
         self.replace_root(&record)
     }
 

@@ -4,8 +4,9 @@
 //! call restores the tree exactly as it was before the call.
 //!
 //! While a call runs, the first write to a node slot saves the node, its
-//! record and its rewards, and the first write to an edge saves the edge
-//! (copy on write); the root and the allocation counter are saved when the
+//! record and its rewards (its node holds its edge block's length and
+//! evaluated flag), and the first write to an edge-arena entry saves the
+//! edge or the joint index (copy on write, ADR-0104 decision 6); the root and the allocation counter are saved when the
 //! call starts. The free list is a stack changed only by
 //! `free_push` and `free_pop`: the journal
 //! keeps its low-water mark and the slots popped below the length it had
@@ -34,6 +35,10 @@ pub(crate) struct Journal<E: Environment> {
     pub(crate) stacks: Vec<u8>,
     pub(crate) edge_saved: Vec<bool>,
     pub(crate) edges: Vec<(usize, Edge)>,
+    /// First-write copies of the arena's joint indices (ADR-0104 decision
+    /// 6), by arena position.
+    pub(crate) action_saved: Vec<bool>,
+    pub(crate) actions: Vec<(usize, u32)>,
     /// The free list's lowest length during the call: its prefix up to
     /// here is the one the call started with. [`OFF`] outside a call, so
     /// it also says whether the journal is on (a `u32` and no separate
@@ -66,6 +71,8 @@ impl<E: Environment> Journal<E> {
             stacks: Vec::new(),
             edge_saved: vec![false; edges],
             edges: Vec::with_capacity(edges),
+            action_saved: vec![false; edges],
+            actions: Vec::with_capacity(edges),
             free_low: OFF,
             free_popped: Vec::with_capacity(capacity),
             root: 0,
@@ -90,6 +97,7 @@ where
         j.rewards.clear();
         j.stacks.clear();
         j.edges.clear();
+        j.actions.clear();
         // The free list holds at most `capacity < u32::MAX` slots.
         j.free_low = u32::try_from(self.free.len()).unwrap_or(OFF - 1);
         j.free_popped.clear();
@@ -102,6 +110,11 @@ where
         let j = &mut self.journal;
         for &(slot, ..) in &j.nodes {
             if let Some(f) = j.node_saved.get_mut(slot as usize) {
+                *f = false;
+            }
+        }
+        for &(i, _) in &j.actions {
+            if let Some(f) = j.action_saved.get_mut(i) {
                 *f = false;
             }
         }
@@ -137,6 +150,11 @@ where
                 && let Some(src) = j.stacks.get(k * per..(k + 1) * per)
             {
                 self.stacks.set_slot(s, src);
+            }
+        }
+        for &(i, a) in &j.actions {
+            if let Some(x) = self.edge_actions.get_mut(i) {
+                *x = a;
             }
         }
         for &(i, edge) in &j.edges {
@@ -199,12 +217,36 @@ where
     /// Takes the next free slot, journaling it when it came from the list
     /// the call started with.
     pub(crate) fn free_pop(&mut self) -> Option<u32> {
+        self.free_pop_fresh().map(|(slot, _)| slot)
+    }
+
+    /// [`Self::free_pop`], also telling whether the slot was free when
+    /// the journaled call began (it came from the starting list). A
+    /// rollback returns such a slot to the free list with an empty block,
+    /// so writes to its edge block need no journal entry (#825).
+    pub(crate) fn free_pop_fresh(&mut self) -> Option<(u32, bool)> {
         let slot = self.free.pop()?;
         let j = &mut self.journal;
-        if j.on() && self.free.len() < usize::try_from(j.free_low).unwrap_or(0) {
+        let fresh = j.on() && self.free.len() < usize::try_from(j.free_low).unwrap_or(0);
+        if fresh {
             j.free_low = u32::try_from(self.free.len()).unwrap_or(OFF - 1);
             j.free_popped.push(slot);
         }
-        Some(slot)
+        Some((slot, fresh))
+    }
+
+    /// Saves the joint index at arena position `i` before its first write
+    /// in a call (ADR-0104 decision 6).
+    pub(crate) fn touch_action(&mut self, i: usize) {
+        let j = &mut self.journal;
+        if !j.on() || j.action_saved.get(i).copied().unwrap_or(true) {
+            return;
+        }
+        if let Some(&a) = self.edge_actions.get(i) {
+            j.actions.push((i, a));
+            if let Some(f) = j.action_saved.get_mut(i) {
+                *f = true;
+            }
+        }
     }
 }

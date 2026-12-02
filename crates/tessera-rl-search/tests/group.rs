@@ -100,7 +100,8 @@ fn visits(m: &C4) -> [u32; 7] {
 }
 
 const GOLDEN_VISITS: [u32; 7] = [1, 142, 18, 3, 69, 3, 20];
-const GOLDEN_TREE: u64 = 3_392_156_604_488_121_207;
+// Re-baselined by #825 (ADR-0104 decision 9), as in tests/mcts.rs.
+const GOLDEN_TREE: u64 = 3_347_348_890_849_043_357;
 
 fn noisy(simulations: u32) -> PuctConfig {
     let mut c = config(simulations);

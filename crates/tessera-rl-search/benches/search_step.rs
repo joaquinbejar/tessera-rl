@@ -4,24 +4,51 @@
 //! children, and one PUCT call of 256 simulations (selection, batched
 //! expansion, evaluation by a uniform evaluator, and backup) in a pool of
 //! 1024 nodes and in one of 262144, the same call on a full tree of 1024
-//! and of 16384 nodes under `Eviction::Oldest`, and an expansion of 64
-//! children whose plan needs 64 victims.
+//! and of 16384 nodes under `Eviction::Oldest`, an expansion of 64
+//! children whose plan needs 64 victims, and (#825) an 800-simulation
+//! call with batches of 16, Gumbel roots of 4 and 7 considered actions,
+//! and a call that fails and rolls back.
 
 #![expect(clippy::unwrap_used, reason = "bench setup unwraps")]
 
 use core::num::NonZeroU32;
 use std::collections::VecDeque;
 use std::hint::black_box;
+use std::time::{Duration, Instant};
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use tessera_rl_engine::{EnvPool, Masked, PoolOptions, Record, Reseed};
 use tessera_rl_games::{Connect4, Connect4Config};
 use tessera_rl_num::identity::Seed;
 use tessera_rl_search::{
-    Evaluator, EvaluatorError, Eviction, Mcts, NodeHandle, PuctConfig, SearchOptions, SearchPool,
+    Evaluator, EvaluatorError, Eviction, GumbelConfig, Mcts, NodeHandle, PuctConfig, RootSelection,
+    SearchOptions, SearchPool,
 };
 
 struct Uniform;
+
+/// Uniform priors; fails at batch `at` of a call (counted from 1).
+struct FailAt {
+    batches: u32,
+    at: u32,
+}
+
+impl Evaluator<Connect4> for FailAt {
+    fn evaluate(
+        &mut self,
+        leaves: &[Record<Connect4>],
+        priors: &mut [f64],
+        values: &mut [f64],
+    ) -> Result<(), EvaluatorError> {
+        self.batches += 1;
+        if self.batches == self.at {
+            return Err(EvaluatorError::Failed {
+                reason: "injected".to_owned(),
+            });
+        }
+        Uniform.evaluate(leaves, priors, values)
+    }
+}
 
 impl Evaluator<Connect4> for Uniform {
     fn evaluate(
@@ -161,5 +188,81 @@ fn bench(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench);
+/// ADR-0104 PR 1 (#825): setting the root alone and a call with it
+/// untimed (the probe), B1 (a longer call with batches of 16), B4 (Gumbel
+/// roots) and B5 (failing calls with their rollback).
+fn bench_arena(c: &mut Criterion) {
+    let mut group = c.benchmark_group("search");
+    let mut cfg = PuctConfig::default();
+    cfg.simulations = 256;
+    let start = root();
+    // The probe: setting the root alone, and the same 256-simulation call
+    // with its set_root outside the timed region.
+    let mut m = Mcts::new(pool(1_024, 8), cfg).unwrap();
+    group.bench_function("set_root_1024", |b| {
+        b.iter(|| {
+            black_box(m.pool_mut().set_root(black_box(&start)).unwrap());
+        });
+    });
+    group.bench_function("puct_256_run_only", |b| {
+        b.iter_custom(|iters| {
+            let mut total = Duration::ZERO;
+            for _ in 0..iters {
+                m.pool_mut().set_root(&start).unwrap();
+                let begun = Instant::now();
+                m.run(&mut Uniform).unwrap();
+                black_box(m.select_action(0.0).unwrap());
+                total += begun.elapsed();
+            }
+            total
+        });
+    });
+    // ADR-0104 PR 1 (#825): B1, a longer call with larger batches.
+    let mut long_cfg = PuctConfig::default();
+    long_cfg.simulations = 800;
+    long_cfg.batch_size = 16;
+    let mut m = Mcts::new(pool(4_096, 16), long_cfg).unwrap();
+    group.bench_function("puct_800_b16", |b| {
+        b.iter(|| {
+            m.pool_mut().set_root(&start).unwrap();
+            m.run(&mut Uniform).unwrap();
+            black_box(m.select_action(0.0).unwrap());
+        });
+    });
+    // B4: a Gumbel root considering 4 and all 7 actions.
+    for considered in [4u32, 7] {
+        let mut gumbel = GumbelConfig::default();
+        gumbel.m = considered;
+        let mut gumbel_cfg = PuctConfig::default();
+        gumbel_cfg.simulations = 256;
+        gumbel_cfg.root = RootSelection::Gumbel(gumbel);
+        let mut m = Mcts::new(pool(1_024, 8), gumbel_cfg).unwrap();
+        group.bench_function(format!("gumbel_256_m{considered}"), |b| {
+            b.iter(|| {
+                m.pool_mut().set_root(&start).unwrap();
+                m.run(&mut Uniform).unwrap();
+                black_box(m.select_action(0.0).unwrap());
+            });
+        });
+    }
+    // B5: a call whose evaluator fails at batch `fail_at` (cycling 1 to 4), with
+    // its rollback, on a tree kept across calls.
+    let mut m = Mcts::new(pool(1_024, 8), cfg).unwrap();
+    m.pool_mut().set_root(&start).unwrap();
+    m.run(&mut Uniform).unwrap();
+    let mut fail_at = 0u32;
+    group.bench_function("puct_256_rollback", |b| {
+        b.iter(|| {
+            fail_at = fail_at % 4 + 1;
+            let failed = m.run(&mut FailAt {
+                batches: 0,
+                at: fail_at,
+            });
+            black_box(failed.is_err());
+        });
+    });
+    group.finish();
+}
+
+criterion_group!(benches, bench, bench_arena);
 criterion_main!(benches);
