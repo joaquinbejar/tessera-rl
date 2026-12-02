@@ -180,6 +180,7 @@ the API is not stable, and any 0.x release may break it.
 
 ### Changed
 
+- The gungraun instruction baseline is re-blessed for `classic::tag_pool_step` n256 (2939858 to 1588962, -45.95%), the effect of Tag's sparse observation window (#771), which merged without a re-bless; every other bench is unchanged within 0.5% (ADR-0059).
 - The `wheels` workflow's preflight runs on the xaskar runner instead of m4 (#787): every leg waits on its commit and time outputs, so a stopped m4 runner held the whole run (46167070408). macOS still builds on m4.
 - The `wheels` workflow's preflight no longer refuses while other runs of the repository are active or queued (#787, the owner's decision): it lists them in the log and never fails, and the jobs queue on their runners.
 - The aarch64 Linux wheels (manylinux_2_28 and musllinux_1_2) are built with the `wheel` profile, W1 (fat LTO, one codegen unit), as the x86-64 Linux wheel is (#770); each job also builds W0 and compares the two, so its timeout is 60 minutes, sized from the first runs (14.1 to 19.0 minutes).
@@ -216,8 +217,9 @@ the API is not stable, and any 0.x release may break it.
 
 ### Fixed
 
+- `crates/tessera-rl/tests/unwind_safety.rs` builds without the `search` feature: the `LeafBatch` check is gated on it, so `cargo check -p tessera-rl --no-default-features --all-targets` (the `facade-features` CI job) compiles again; broken since #716.
 - `scripts/check_simd_disasm.py` finds the emitted assembly under both build layouts: cargo 1.100 writes it to `release/build/<crate>/<hash>/out` instead of `release/deps`, so the check found no file (#812).
-- `scripts/check_simd_disasm.py` no longer treats the integer entry points `run_*_lanes<GridLanes StepKernel>` as the float lane step: `run_avx2` is a prefix of `run_avx2_lanes`, so since GridLanes (#745) the float check expected packed `f64` multiplies in an integer kernel and failed the `clippy and test` jobs on every runner.
+- `scripts/check_simd_disasm.py` no longer treats the integer entry points `run_*_lanes<GridLanes StepKernel>` as the float lane step: `run_avx2` is a prefix of `run_avx2_lanes`, so since GridLanes (#745) the float check expected packed `f64` multiplies in an integer kernel and failed the `clippy and test` jobs on every runner (#811).
 - The AlphaZero example's group kill also counts members that macOS's `ps` shows as exiting (the `E` flag, as `?E` or `?Es` while a SIGKILLed process tears down) as gone, checks once more when its confirmation window ends, and on an unconfirmed kill writes the leader's exit status and the group's remaining members with their `ps` state to stderr (#807 follow-up): the zombie-only rule of the previous fix still failed the macOS wheels job while a killed descendant was exiting.
 - The AlphaZero example's group kill (`orphan.kill_group`, used by `supervisor.py` and `pilot.py`) no longer fails closed on macOS when the only members left are already-killed processes waiting to be reaped (#807): macOS keeps answering `killpg` with EPERM until they are reaped, which on a loaded host could outlast the confirmation window. A refused kill now counts as confirmed once the leader is reaped and `ps` shows no member still running; a running member, or a `ps` that cannot be read, still fails closed.
 - `test_pypi_verify_accepts_the_six_wheels_and_writes_sums` checks the written `SHA256SUMS` in Python instead of running `shasum`, which on Windows resolved to Git's extension-less script that `subprocess` cannot start (#801, wheels run 46167300616).
