@@ -180,6 +180,7 @@ the API is not stable, and any 0.x release may break it.
 
 ### Changed
 
+- `SearchGroup::bound_bytes`, `bound_bytes_with` and `memory_bytes` count each tree's own struct (`size_of::<Mcts<E, M>>()`), which the group holds inline in its `Vec`, per slot (#831): the bound grows by that size per tree, so a group sized right at its budget may now be refused with `SearchError::Budget`. Before, it relied on the fixed per-tree headroom, which one test case had nearly used up.
 - `tessera-rl-pyffi`: the int32 format and length decision of the step's memoryview path is a pure helper with unit tests, including formats no stdlib exporter produces (`=i`, `=l`, `!i`) and lengths -4, 0, 6, 8 (#822). No behaviour change.
 - Python `step` with an int32 array: CPython copies the actions memoryview straight into the int32 actions, dropping the intermediate byte copy and the decode pass, and the native `step` is registered as `METH_O`, so no argument tuple is built per step; a wrong arity now raises CPython's own `TypeError` message (#814). `tessera-rl-pyffi` adds `object::MethodArg`, `MethodRow::arg` and `capi::memoryview_int32`.
 - `cargo tessera new --kind env` will depend on the Tessera crates with a caret requirement on the tool's `major.minor` (`"1.0"`) from 1.0 (ADR-0094, #386); before 1.0 the scaffold is unchanged, exact pins included. `--kind host` keeps the exact pin, since tessera-rl-pyffi and host protocol 1 are experimental (ADR-0062).
