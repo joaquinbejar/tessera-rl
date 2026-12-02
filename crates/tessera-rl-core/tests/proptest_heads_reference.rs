@@ -13,6 +13,10 @@
 use proptest::prelude::*;
 use tessera_rl_core::space::{ActionHeads, BoxBounds, DType, HeadsError, Space};
 
+/// Proptest cases: the default 256 natively; 16 under Miri, where one case
+/// takes about a second (#854: at 256 the nightly Miri job ran out of time).
+const CASES: u32 = if cfg!(miri) { 16 } else { 256 };
+
 type Heads = (Vec<u32>, Vec<(f64, f64)>);
 
 /// The removed engine algorithm, unchanged except for its error type.
@@ -140,6 +144,8 @@ fn space() -> impl Strategy<Value = Space> {
 }
 
 proptest! {
+    #![proptest_config(ProptestConfig::with_cases(CASES))]
+
     #[test]
     fn test_space_heads_any_space_equals_engine_reference(s in space()) {
         let new = s.heads().map(ActionHeads::into_parts).map_err(|e| HeadsError::what(&e));
