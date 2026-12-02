@@ -99,6 +99,19 @@ pub trait MethodNoArgs {
     fn call<'py>(g: Gil<'py>, body: &Self::Body) -> CResult<Mine<'py>>;
 }
 
+/// A method of one positional argument (`METH_O`): CPython passes the
+/// argument itself, with no argument tuple built for the call.
+pub trait MethodArg {
+    /// The body of the type the method belongs to.
+    type Body: Body;
+    /// The method.
+    ///
+    /// # Errors
+    ///
+    /// `Err` with a Python exception set.
+    fn call<'py>(g: Gil<'py>, body: &Self::Body, arg: Ref<'py>) -> CResult<Mine<'py>>;
+}
+
 /// A method with positional arguments (`METH_VARARGS`); `args` is the
 /// argument tuple.
 pub trait Method {
@@ -205,6 +218,15 @@ impl<T: Body> MethodRow<T> {
                 ffi::METH_NOARGS,
                 doc,
             ),
+            PhantomData,
+        )
+    }
+
+    /// A `METH_O` method.
+    #[must_use]
+    pub const fn arg<M: MethodArg<Body = T>>(name: &'static CStr, doc: &'static CStr) -> Self {
+        Self(
+            method(name, ThunkFn::<CFunction>::of::<Arg<M>>(), ffi::METH_O, doc),
             PhantomData,
         )
     }
@@ -588,6 +610,23 @@ impl<A: Attribute> GetterEntry for Get<A> {
             // subclassable (as `body_of`'s contract for methods).
             let body = unsafe { body_of::<A::Body>(g, slf) }?;
             A::get(g, body)
+        })
+    }
+}
+
+/// The shim of a [`MethodArg`].
+struct Arg<M>(PhantomData<M>);
+
+impl<M: MethodArg> CFunctionEntry for Arg<M> {
+    unsafe extern "C" fn call(slf: Obj, arg: Obj) -> Obj {
+        entry(|g| {
+            // SAFETY: as in `NoArgs`.
+            let body = unsafe { body_of::<M::Body>(g, slf) }?;
+            // SAFETY: METH_O passes the borrowed argument, alive for the
+            // call.
+            let arg = unsafe { Ref::from_ptr(arg) }
+                .ok_or_else(|| capi::raise(g, capi::type_error(), "missing argument"))?;
+            M::call(g, body, arg)
         })
     }
 }

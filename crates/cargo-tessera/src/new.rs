@@ -14,8 +14,48 @@ use crate::error::ToolError;
 use crate::names;
 use crate::render::{Vars, render};
 
-/// This tool's version: the exact version scaffolds depend on.
+/// This tool's version: the exact version host scaffolds depend on, and
+/// env scaffolds before 1.0 (#386).
 pub const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// A tool version as Cargo gives it: the full version and its major and
+/// minor parts.
+#[derive(Debug, Clone, Copy)]
+struct ToolVersion {
+    full: &'static str,
+    major: &'static str,
+    minor: &'static str,
+}
+
+/// This tool's version.
+const THIS_VERSION: ToolVersion = ToolVersion {
+    full: TOOL_VERSION,
+    major: env!("CARGO_PKG_VERSION_MAJOR"),
+    minor: env!("CARGO_PKG_VERSION_MINOR"),
+};
+
+impl ToolVersion {
+    /// Whether an env crate depends on the Tessera crates with a caret
+    /// requirement: from 1.0, when the stable API holds across a major
+    /// version (ADR-0094, #386). Before 1.0 it is pinned exactly.
+    #[must_use]
+    fn caret(self, kind: Kind) -> bool {
+        kind == Kind::Env && self.major != "0"
+    }
+
+    /// The version requirement of the Tessera crates for `kind`: a caret on
+    /// `major.minor` for an env crate from 1.0, otherwise exactly this
+    /// version. A host crate keeps the exact pin: tessera-rl-pyffi and host
+    /// protocol 1 are experimental (ADR-0062).
+    #[must_use]
+    fn requirement(self, kind: Kind) -> String {
+        if self.caret(kind) {
+            format!("{}.{}", self.major, self.minor)
+        } else {
+            format!("={}", self.full)
+        }
+    }
+}
 
 /// The `--kind host` templates: the path each renders to (itself a
 /// template) and the template's name and text.
@@ -131,6 +171,11 @@ pub struct Plan {
 /// [`ToolError::Name`] for a name or id, [`ToolError::TesseraPath`] for a
 /// checkout that is not one, or [`ToolError::Render`] for a template bug.
 pub fn plan(args: &NewArgs, cwd: &Path) -> Result<Plan, ToolError> {
+    plan_for(args, cwd, THIS_VERSION)
+}
+
+/// [`plan`] as the tool of `version` would render it.
+fn plan_for(args: &NewArgs, cwd: &Path, version: ToolVersion) -> Result<Plan, ToolError> {
     names::check_crate(&args.name)?;
     let package = names::package(&args.name);
     names::check_package(&package)?;
@@ -143,6 +188,7 @@ pub fn plan(args: &NewArgs, cwd: &Path) -> Result<Plan, ToolError> {
         None => Source::Version,
     };
     let turns = args.turns;
+    let req = version.requirement(args.kind);
     let vars = Vars::default()
         .value("crate_name", args.name.clone())
         .value("py_package", package.clone())
@@ -150,25 +196,28 @@ pub fn plan(args: &NewArgs, cwd: &Path) -> Result<Plan, ToolError> {
         .value("env_version", id.version.to_string())
         .value("agents", args.agents.to_string())
         .value("turns", turns.name())
-        .value("tool_version", TOOL_VERSION)
-        .value("dep_core", source.dep("tessera-rl-core", ""))
-        .value("dep_macros", source.dep("tessera-rl-macros", ""))
+        .value("tool_version", version.full)
+        .value("tessera_req", req.clone())
+        .value("dep_core", source.dep(&req, "tessera-rl-core", ""))
+        .value("dep_macros", source.dep(&req, "tessera-rl-macros", ""))
         .value(
             "dep_pyffi",
             source.dep(
+                &req,
                 "tessera-rl-pyffi",
                 ", features = [\"host\"], optional = true",
             ),
         )
         .value(
             "dep_engine",
-            source.dep("tessera-rl-engine", ", features = [\"testing\"]"),
+            source.dep(&req, "tessera-rl-engine", ", features = [\"testing\"]"),
         )
-        .value("dep_num", source.dep("tessera-rl-num", ""))
-        .value("dep_engine_env", source.dep("tessera-rl-engine", ""))
-        .value("py_tessera_req", source.python_requirement())
+        .value("dep_num", source.dep(&req, "tessera-rl-num", ""))
+        .value("dep_engine_env", source.dep(&req, "tessera-rl-engine", ""))
+        .value("py_tessera_req", source.python_requirement(version.full))
         .flag("snapshots", args.snapshots)
         .flag("path_deps", matches!(source, Source::Path(_)))
+        .flag("caret", version.caret(args.kind))
         .flag("simultaneous", turns == Turns::Simultaneous)
         .flag("sequential", turns == Turns::Sequential)
         .flag("mixed", turns == Turns::Mixed)
@@ -197,25 +246,26 @@ pub fn plan(args: &NewArgs, cwd: &Path) -> Result<Plan, ToolError> {
 
 /// Where the Tessera crates come from.
 enum Source {
-    /// Exactly this tool's version, from the registry.
+    /// From the registry, with the requirement `dep` is given.
     Version,
     /// A checkout, as a TOML literal string body (no `'`).
     Path(String),
 }
 
 impl Source {
-    /// The dependency table of `krate`, with `extra` keys.
-    fn dep(&self, krate: &str, extra: &str) -> String {
+    /// The dependency table of `krate`, with `extra` keys; `req` is the
+    /// version requirement of a registry source.
+    fn dep(&self, req: &str, krate: &str, extra: &str) -> String {
         match self {
-            Self::Version => format!("{{ version = \"={TOOL_VERSION}\"{extra} }}"),
+            Self::Version => format!("{{ version = \"{req}\"{extra} }}"),
             Self::Path(root) => format!("{{ path = '{root}/crates/{krate}'{extra} }}"),
         }
     }
 
-    /// The `tessera-rl` requirement of the wheel.
-    fn python_requirement(&self) -> String {
+    /// The `tessera-rl` requirement of the wheel: exactly `full`.
+    fn python_requirement(&self, full: &str) -> String {
         match self {
-            Self::Version => format!("tessera-rl=={TOOL_VERSION}"),
+            Self::Version => format!("tessera-rl=={full}"),
             Self::Path(_) => "tessera-rl".to_owned(),
         }
     }
@@ -331,7 +381,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU32, Ordering};
 
-    use super::{TOOL_VERSION, plan, run, write};
+    use super::{THIS_VERSION, TOOL_VERSION, ToolVersion, plan, plan_for, run, write};
     use crate::args::{Kind, NewArgs, Turns};
     use crate::error::ToolError;
 
@@ -564,6 +614,91 @@ mod tests {
         let toml = file(&plan, "Cargo.toml");
         assert_eq!(toml.matches("path = '").count(), 4, "{toml}");
         std::fs::remove_dir_all(checkout).unwrap();
+    }
+
+    const V0: ToolVersion = ToolVersion {
+        full: "0.3.0",
+        major: "0",
+        minor: "3",
+    };
+    const V1: ToolVersion = ToolVersion {
+        full: "1.0.2",
+        major: "1",
+        minor: "0",
+    };
+
+    #[test]
+    fn test_tool_version_requirement_zero_major_is_exact_for_both_kinds() {
+        assert_eq!(V0.requirement(Kind::Env), "=0.3.0");
+        assert_eq!(V0.requirement(Kind::Host), "=0.3.0");
+        assert!(!V0.caret(Kind::Env));
+    }
+
+    #[test]
+    fn test_tool_version_requirement_one_major_is_caret_for_env_only() {
+        assert_eq!(V1.requirement(Kind::Env), "1.0");
+        assert_eq!(V1.requirement(Kind::Host), "=1.0.2");
+        let v14 = ToolVersion {
+            full: "1.4.0",
+            major: "1",
+            minor: "4",
+        };
+        assert_eq!(v14.requirement(Kind::Env), "1.4");
+    }
+
+    #[test]
+    fn test_plan_this_version_is_plan_for_this_version() {
+        for a in [args("grid"), env_args("grid")] {
+            assert_eq!(
+                plan(&a, Path::new("/work")).unwrap(),
+                plan_for(&a, Path::new("/work"), THIS_VERSION).unwrap()
+            );
+        }
+    }
+
+    /// Before 1.0 the env scaffold is today's, text included.
+    #[test]
+    fn test_plan_env_zero_major_keeps_the_exact_pin_and_text() {
+        let plan = plan_for(&env_args("grid"), Path::new("/work"), V0).unwrap();
+        let toml = file(&plan, "Cargo.toml");
+        assert_eq!(toml.matches("version = \"=0.3.0\"").count(), 4, "{toml}");
+        assert!(toml.contains(
+            "# The Tessera crates at exactly the version of the cargo-tessera that\n\
+             # scaffolded this crate: the API is not stable before 1.0 and may change in\n\
+             # a minor release. Raise all of them together.\n"
+        ));
+        assert!(!toml.contains("caret"));
+        let readme = file(&plan, "README.md");
+        assert!(readme.contains(
+            "The Tessera crates are pinned to exactly `=0.3.0`, the version\n\
+             of the `cargo-tessera` that scaffolded this crate. The API is not stable\n\
+             before 1.0 and a minor release may change it, so move every `tessera-rl*`\n\
+             dependency to a new version together, and run `cargo tessera check` after.\n"
+        ));
+        assert!(!readme.contains("caret"));
+    }
+
+    /// From 1.0 the env scaffold takes a caret on `major.minor` (#386).
+    #[test]
+    fn test_plan_env_one_major_uses_a_caret_on_major_minor() {
+        let plan = plan_for(&env_args("grid"), Path::new("/work"), V1).unwrap();
+        let toml = file(&plan, "Cargo.toml");
+        assert_eq!(toml.matches("version = \"1.0\"").count(), 4, "{toml}");
+        assert!(!toml.contains("\"="), "{toml}");
+        assert!(!toml.contains("at exactly the version"), "{toml}");
+        let readme = file(&plan, "README.md");
+        assert!(readme.contains("required as `\"1.0\"`"), "{readme}");
+        assert!(!readme.contains("pinned to exactly"), "{readme}");
+    }
+
+    /// A host crate keeps the exact pin from 1.0 (ADR-0062).
+    #[test]
+    fn test_plan_host_one_major_keeps_the_exact_pin() {
+        let plan = plan_for(&args("grid"), Path::new("/work"), V1).unwrap();
+        let toml = file(&plan, "Cargo.toml");
+        assert_eq!(toml.matches("version = \"=1.0.2\"").count(), 5, "{toml}");
+        assert!(file(&plan, "README.md").contains("pinned to exactly `=1.0.2`"));
+        assert!(file(&plan, "pyproject.toml").contains("tessera-rl==1.0.2"));
     }
 
     /// The env kind's lints are the workspace's (REVIEW-design-r1): every

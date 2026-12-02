@@ -9,6 +9,7 @@ attr tessera_rl.AsyncStep.ids: np.ndarray
 attr tessera_rl.AsyncStep.step: Step
 attr tessera_rl.Env.action_bounds: tuple[float, float] | None
 attr tessera_rl.Env.action_choices: int
+attr tessera_rl.Env.action_continuous: tuple[tuple[float, float], ...]
 attr tessera_rl.Env.action_nvec: tuple[int, ...]
 attr tessera_rl.Env.adaptive_fields: tuple[str, ...]
 attr tessera_rl.Env.agents: int
@@ -48,6 +49,7 @@ attr tessera_rl.puffer.TesseraPufferEnv.instance_seed_base: int | None
 attr tessera_rl.puffer.TesseraPufferEnv.num_agents: int
 attr tessera_rl.pz.Env.action_bounds: tuple[float, float] | None
 attr tessera_rl.pz.Env.action_choices: int
+attr tessera_rl.pz.Env.action_continuous: tuple[tuple[float, float], ...]
 attr tessera_rl.pz.Env.action_nvec: tuple[int, ...]
 attr tessera_rl.pz.Env.adaptive_fields: tuple[str, ...]
 attr tessera_rl.pz.Env.agents: int
@@ -167,14 +169,14 @@ method tessera_rl.Env.restore(self, ids: _Ids, snapshots: Sequence[Any]) -> None
 method tessera_rl.Env.restore_all(self, snapshot: _native.PoolSnapshot) -> list[HalfStep] | None
 method tessera_rl.Env.restore_pool(self, snapshot: _native.PoolSnapshot, archive: Archive | None=None) -> Step | list[HalfStep] | None
 method tessera_rl.Env.scene(self, index: int) -> list[tuple[Any, ...]]
-method tessera_rl.Env.send(self, target: int | _Ids, actions: npt.ArrayLike) -> None
+method tessera_rl.Env.send(self, target: int | _Ids, actions: npt.ArrayLike | tuple[npt.ArrayLike, npt.ArrayLike]) -> None
 method tessera_rl.Env.set_reset_source(self, archive: Archive | None=None, weights: Sequence[int] | None=None) -> None
 method tessera_rl.Env.set_targets(self, changes: dict[int, dict[str, int]]) -> None
 method tessera_rl.Env.snapshot(self, index: int) -> bytes
 method tessera_rl.Env.snapshot_all(self) -> _native.PoolSnapshot
 method tessera_rl.Env.state(self) -> dict[str, np.ndarray] | None @property
 method tessera_rl.Env.state_hash(self, index: int) -> int
-method tessera_rl.Env.step(self, actions: npt.ArrayLike) -> Step
+method tessera_rl.Env.step(self, actions: npt.ArrayLike | tuple[npt.ArrayLike, npt.ArrayLike]) -> Step
 method tessera_rl.Env.targets(self) -> list[dict[str, int]]
 method tessera_rl.Env.terminal_observations(self) -> dict[str, np.ndarray] @property
 method tessera_rl.Env.watch(self) -> _native.WatchHandle
@@ -236,14 +238,14 @@ method tessera_rl.pz.Env.restore(self, ids: _Ids, snapshots: Sequence[Any]) -> N
 method tessera_rl.pz.Env.restore_all(self, snapshot: _native.PoolSnapshot) -> list[HalfStep] | None
 method tessera_rl.pz.Env.restore_pool(self, snapshot: _native.PoolSnapshot, archive: Archive | None=None) -> Step | list[HalfStep] | None
 method tessera_rl.pz.Env.scene(self, index: int) -> list[tuple[Any, ...]]
-method tessera_rl.pz.Env.send(self, target: int | _Ids, actions: npt.ArrayLike) -> None
+method tessera_rl.pz.Env.send(self, target: int | _Ids, actions: npt.ArrayLike | tuple[npt.ArrayLike, npt.ArrayLike]) -> None
 method tessera_rl.pz.Env.set_reset_source(self, archive: Archive | None=None, weights: Sequence[int] | None=None) -> None
 method tessera_rl.pz.Env.set_targets(self, changes: dict[int, dict[str, int]]) -> None
 method tessera_rl.pz.Env.snapshot(self, index: int) -> bytes
 method tessera_rl.pz.Env.snapshot_all(self) -> _native.PoolSnapshot
 method tessera_rl.pz.Env.state(self) -> dict[str, np.ndarray] | None @property
 method tessera_rl.pz.Env.state_hash(self, index: int) -> int
-method tessera_rl.pz.Env.step(self, actions: npt.ArrayLike) -> Step
+method tessera_rl.pz.Env.step(self, actions: npt.ArrayLike | tuple[npt.ArrayLike, npt.ArrayLike]) -> Step
 method tessera_rl.pz.Env.targets(self) -> list[dict[str, int]]
 method tessera_rl.pz.Env.terminal_observations(self) -> dict[str, np.ndarray] @property
 method tessera_rl.pz.Env.watch(self) -> _native.WatchHandle
