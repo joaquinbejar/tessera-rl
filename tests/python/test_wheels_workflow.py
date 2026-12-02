@@ -118,7 +118,7 @@ def test_wheels_linux_x86_64_builds_with_the_wheel_profile():
 
 
 def test_wheels_other_targets_keep_the_default_release_profile():
-    for job in ("macos", "musl-x86_64", "windows"):
+    for job in ("musl-x86_64", "windows"):
         run = re.search(r"run: (scripts/wheel_job.sh .*)", _job(job)).group(1).split()
         assert run[-1] == "release", job
     assert WORKFLOW.count("profile: wheel") == 1
@@ -278,8 +278,8 @@ def test_wheels_every_leg_gets_the_sbom_inputs_from_preflight():
         assert needs in ("preflight", "[preflight, linux]"), (name, needs)
 
 
-def test_wheels_w1_legs_are_x86_64_linux_and_both_aarch64_linux():
-    # #770: the aarch64 glibc and musl legs ship W1; macOS stays W0 until its leg runs.
+def test_wheels_w1_legs_are_x86_64_linux_aarch64_linux_and_macos():
+    # #770: the aarch64 glibc and musl legs and the macOS leg ship W1.
     w1 = {"linux"}
     for job in ("linux-aarch64", "musl-aarch64"):
         run = re.search(r"(scripts/wheel_job.sh .*)", _job(job)).group(1).split()
@@ -288,6 +288,15 @@ def test_wheels_w1_legs_are_x86_64_linux_and_both_aarch64_linux():
         assert "determinism-w0.json" in _job(job) and "compare.json" in _job(job), job
         assert re.search(r"^    timeout-minutes: 60$", _job(job), re.M), job
         w1.add(job)
+    mac = _job("macos")
+    run = re.search(r"run: (scripts/wheel_job.sh .*)", mac).group(1).split()
+    assert run[1:3] == ["aarch64-apple-darwin", '""'] and run[-1] == "wheel"
+    assert re.search(r"^    name: W1 \(aarch64-apple-darwin\)$", mac, re.M)
+    assert re.search(r"^    timeout-minutes: 90$", mac, re.M)
+    for report in ("determinism-w0.json", "compare.json"):
+        assert f"            {report}\n" in mac
+    assert re.search(r"run: rm -rf .* determinism-w0.json compare.json$", mac, re.M)
+    w1.add("macos")
     for job in WHEEL_JOBS:
         if job not in w1:
             assert re.search(r"^    name: W0 \(", _job(job), re.M), job
