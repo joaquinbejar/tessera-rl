@@ -107,10 +107,10 @@ impl Environment for Squad {
     ) {
         for a in 0..2u16 {
             let agent = AgentSlot::new(a, 2).unwrap();
-            for u in 0..UNITS {
+            for (u, last) in state.last[usize::from(a)].iter_mut().enumerate() {
                 let t = actions.discrete(agent, u * 2).unwrap();
                 let c = actions.discrete(agent, u * 2 + 1).unwrap();
-                state.last[usize::from(a)][u] = t * 10 + c;
+                *last = t * 10 + c;
             }
         }
         state.steps += 1;
