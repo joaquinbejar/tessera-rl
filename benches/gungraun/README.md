@@ -18,14 +18,13 @@ fails closed unless the rustc command lines show it; the profile's settings
 are part of `environment.toml`. Cache misses and hit rates are reported, not
 gated. On macOS the target exits 0 with a message: Valgrind needs Linux.
 Run it in the baseline's image, with the image's own toolchain (the
-baseline's `rustc`, which `rust-toolchain.toml` no longer names since it
-moved to 1.100.1, #828):
+baseline's `rustc`, the same as `rust-toolchain.toml`'s):
 
 ```sh
 docker run --rm --security-opt seccomp=unconfined \
-  -e TESSERA_GUNGRAUN_IMAGE=rust:1.99.1@sha256:09027f873d45b8ecd1dc86f1fa13b7a62b875c961f017a0e331267b350430137 \
-  -e RUSTUP_TOOLCHAIN=1.99.1 \
-  -v "$PWD":/src -w /src rust:1.99.1@sha256:09027f873d45b8ecd1dc86f1fa13b7a62b875c961f017a0e331267b350430137 \
+  -e TESSERA_GUNGRAUN_IMAGE=rust:1.100.1@sha256:a3bc561ec852be20425a44271bb91b77669b42e6a46e6798b3e1d4d7f4666674 \
+  -e RUSTUP_TOOLCHAIN=1.100.1 \
+  -v "$PWD":/src -w /src rust:1.100.1@sha256:a3bc561ec852be20425a44271bb91b77669b42e6a46e6798b3e1d4d7f4666674 \
   sh -c 'scripts/gungraun_apt.sh &&
          cargo install --locked gungraun-runner --version 0.20.0 &&
          scripts/gungraun.sh check'
@@ -71,10 +70,10 @@ the environment, and `check` refuses to run in a different one, with a
 diagnostic: a changed environment needs a reviewed re-bless and is never
 reported as a regression. The recorded environment is:
 
-- Image `rust:1.99.1@sha256:09027f87...` (`TESSERA_GUNGRAUN_IMAGE` names
+- Image `rust:1.100.1@sha256:a3bc561e...` (`TESSERA_GUNGRAUN_IMAGE` names
   it; the CI job uses the same digest), Valgrind 3.24.0 (Debian package
   `1:3.24.0-3`), `gungraun-runner` 0.20.0 (`cargo install --locked`),
-  rustc 1.99.1, glibc 2.41, target `x86_64-unknown-linux-gnu`, Cargo
+  rustc 1.100.1, glibc 2.41, target `x86_64-unknown-linux-gnu`, Cargo
   `bench` profile.
 - **glibc dispatch pin.** glibc chooses its `memcpy` and `memset` variants
   by CPU (ifunc), and the copy benchmarks run them. The benches set
