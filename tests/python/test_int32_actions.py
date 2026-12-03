@@ -274,10 +274,12 @@ def test_native_step_takes_exactly_one_argument(args):
 
 
 def test_native_step_little_endian_prefixed_int32_view_matches_the_bytes_path():
-    # #814: ctypes exports "<i"; the prefixed little-endian form is accepted.
+    # #814: ctypes exports "<i", or "<l" where c_int32 is c_long (Windows,
+    # #874); both prefixed little-endian forms are accepted at 4 bytes.
     a, b = cartpole(2, 3), cartpole(2, 3)
     view = memoryview((ctypes.c_int32 * 2)(1, 0))
-    assert view.format == "<i" and view.itemsize == 4
+    expected = "<l" if ctypes.c_int32 is ctypes.c_long else "<i"
+    assert view.format == expected and view.itemsize == 4
     a._native.step(view)
     b._native.step(np.array([1, 0], dtype=np.int32).tobytes())
     assert a.snapshot(0) == b.snapshot(0)
