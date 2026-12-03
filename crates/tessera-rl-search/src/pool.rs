@@ -77,6 +77,10 @@ pub(crate) fn fill_legal(
 
 /// One node slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "four independent node flags; packing them gains no size (#849: the node stays 40 bytes)"
+)]
 pub(crate) struct Node {
     /// The parent slot, `NONE` for the root.
     pub(crate) parent: u32,
