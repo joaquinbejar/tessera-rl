@@ -67,7 +67,7 @@ impl ModeGuard {
         }
     }
 
-    fn set(&self, mode: u8) {
+    fn set(mode: u8) {
         MODE.store(mode, Ordering::Relaxed);
     }
 }
@@ -199,11 +199,11 @@ fn narrow_child(s: &mut SearchPool<Drift, Masked>) -> NodeHandle {
 #[test]
 fn test_mask_contract_action_outside_block_is_illegal_and_tree_unchanged() {
     for lists in [false, true] {
-        let guard = ModeGuard::lock();
+        let _guard = ModeGuard::lock();
         let mut s = pool(lists);
         let c = narrow_child(&mut s);
         // The restored child's mask now allows 2; its block does not.
-        guard.set(WIDE);
+        ModeGuard::set(WIDE);
         let before = s.tree_hash();
         let mut out = [c];
         assert_eq!(
@@ -230,11 +230,11 @@ fn test_mask_contract_action_outside_block_is_illegal_and_tree_unchanged() {
 #[test]
 fn test_mask_contract_block_action_illegal_by_restored_mask_is_illegal_and_tree_unchanged() {
     for lists in [false, true] {
-        let guard = ModeGuard::lock();
+        let _guard = ModeGuard::lock();
         let mut s = pool(lists);
         let c = narrow_child(&mut s);
         // Action 1 is in the block; the restored child's mask forbids it.
-        guard.set(ONLY_ZERO);
+        ModeGuard::set(ONLY_ZERO);
         let before = s.tree_hash();
         let mut out = [c];
         assert_eq!(
