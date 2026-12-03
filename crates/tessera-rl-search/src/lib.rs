@@ -59,6 +59,8 @@ pub use value::{ReturnSource, ValueMode};
 #[cfg(test)]
 mod arena_tests;
 #[cfg(test)]
+mod block_fast_tests;
+#[cfg(test)]
 mod block_lookup_tests;
 #[cfg(test)]
 mod edge_block_tests;

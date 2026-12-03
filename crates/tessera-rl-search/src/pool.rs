@@ -296,6 +296,20 @@ fn idx(v: u32) -> usize {
     usize::try_from(v).unwrap_or(usize::MAX)
 }
 
+/// Whether `set_block` writes a block as two slice fills (#872): slot
+/// regions (no edge capacity), no entry the journal must save (the
+/// journal is off, or the slot was free when the call began), and a row
+/// with every joint legal. Otherwise the per-entry write runs.
+#[must_use]
+#[inline]
+pub(crate) const fn block_fast_path(
+    slot_regions: bool,
+    must_journal: bool,
+    full_row: bool,
+) -> bool {
+    slot_regions && !must_journal && full_row
+}
+
 /// How `replace_root` finds the slots it frees (#872).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RootPath {
@@ -851,6 +865,67 @@ where
             }
             idx(first)
         };
+        // A full row with slot regions and no entry to journal: the same
+        // block written as two slice fills (#872).
+        let fast = block_fast_path(
+            self.lists.is_none(),
+            journal && self.journal.on(),
+            self.row_is_full(child_row),
+        );
+        if fast && self.write_block_full(base) {
+            self.finish_block(slot, self.actions);
+            return;
+        }
+        self.write_block_entries(slot, base, child_row, journal);
+    }
+
+    /// Whether a legal row (the root's or staged child row `row`) holds
+    /// every one of the `J` joints.
+    #[must_use]
+    pub(crate) fn row_is_full(&self, child_row: Option<usize>) -> bool {
+        let width = idx(self.actions);
+        let row = match child_row {
+            None => self.root_legal.get(..width),
+            Some(row) => {
+                let from = row.saturating_mul(width);
+                from.checked_add(width)
+                    .and_then(|to| self.child_masks.get(from..to))
+            }
+        };
+        row.is_some_and(|r| r.iter().all(|&legal| legal))
+    }
+
+    /// The full block at `base`: every edge empty and the actions `0..J`
+    /// in order, as [`Self::write_block_entries`] writes for a full row
+    /// (#872). No journal entries: callers check that none is needed.
+    /// Returns false, writing nothing, when the range is outside the arena
+    /// (unreachable).
+    pub(crate) fn write_block_full(&mut self, base: usize) -> bool {
+        let Some(end) = base.checked_add(idx(self.actions)) else {
+            return false;
+        };
+        let (Some(edges), Some(actions)) = (
+            self.edges.get_mut(base..end),
+            self.edge_actions.get_mut(base..end),
+        ) else {
+            return false;
+        };
+        edges.fill(Edge::EMPTY);
+        for (x, a) in actions.iter_mut().zip(0u32..) {
+            *x = a;
+        }
+        true
+    }
+
+    /// The per-entry block write: one entry per legal joint of the row,
+    /// each journalled first when `journal` is set.
+    pub(crate) fn write_block_entries(
+        &mut self,
+        slot: u32,
+        base: usize,
+        child_row: Option<usize>,
+        journal: bool,
+    ) {
         let (buf, range) = self.take_row(child_row);
         let row = buf.get(range).unwrap_or(&[]);
         let mut len = 0usize;
@@ -869,8 +944,13 @@ where
             len += 1;
         }
         self.put_row(child_row, buf);
+        self.finish_block(slot, u32::try_from(len).unwrap_or(0));
+    }
+
+    /// Sets `slot`'s block length and leaves it unevaluated.
+    fn finish_block(&mut self, slot: u32, len: u32) {
         if let Some(n) = self.node_mut(slot) {
-            n.len = u32::try_from(len).unwrap_or(0);
+            n.len = len;
             n.evaluated = false;
         }
     }
