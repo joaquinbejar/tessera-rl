@@ -18,6 +18,7 @@
 //!   step, so search's canonical joints stand for every game action once.
 
 mod arena;
+mod block_cursor;
 mod determinize;
 mod error;
 mod evaluator;
@@ -57,6 +58,8 @@ pub use value::{ReturnSource, ValueMode};
 
 #[cfg(test)]
 mod arena_tests;
+#[cfg(test)]
+mod block_lookup_tests;
 #[cfg(test)]
 mod edge_block_tests;
 #[cfg(test)]

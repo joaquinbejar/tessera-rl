@@ -167,3 +167,95 @@ fn test_journal_failed_run_restores_bit_identical_tree() {
     // Some failed calls had taken slots from the starting free list.
     assert!(crossed > 0, "no failed call popped below the mark");
 }
+
+/// A pool from the empty board, `Eviction::Oldest`, with an edge capacity
+/// of `per_slot` entries per node slot, or slot regions for `None`.
+fn pool_with(capacity: u32, batch: u32, per_slot: Option<u32>) -> SearchPool<Connect4, Masked> {
+    let mut p = EnvPool::<Connect4, Masked>::with_masks(
+        Connect4Config {},
+        PoolOptions::new(NonZeroU32::MIN, Seed::new(3)),
+    )
+    .unwrap();
+    p.reset_all(Reseed::Keep).unwrap();
+    let mut o = SearchOptions::new(
+        NonZeroU32::new(capacity).unwrap(),
+        NonZeroU32::new(batch).unwrap(),
+    );
+    o.eviction = Eviction::Oldest;
+    o.edge_capacity = per_slot.map(|k| NonZeroU32::new(capacity * k).unwrap());
+    SearchPool::new(
+        Connect4Config {},
+        o,
+        &p.snapshot(0).unwrap(),
+        EnvPool::with_masks,
+    )
+    .unwrap()
+}
+
+#[test]
+fn test_journal_fresh_node_priors_write_adds_no_edge_entries() {
+    // #849: inside a call, a node made in it writes its priors without
+    // edge entries; a node from before the call journals each edge.
+    for per_slot in [None, Some(7)] {
+        let mut s = pool_with(16, 1, per_slot);
+        let root = s.root();
+        let mut out = [root];
+        s.expand(&[(root, 3)], &mut out).unwrap();
+        let older = s.resolve(out[0]).unwrap();
+        let priors = [1.0 / 7.0; 7];
+        s.begin();
+        s.expand(&[(root, 4)], &mut out).unwrap();
+        let fresh = s.resolve(out[0]).unwrap();
+        assert!(s.node(fresh).unwrap().fresh, "{per_slot:?}");
+        let before = s.journal.edges.len();
+        s.write_block_priors(fresh, &priors);
+        assert_eq!(s.journal.edges.len(), before, "{per_slot:?}: fresh");
+        s.write_block_priors(older, &priors);
+        assert_eq!(s.journal.edges.len(), before + 7, "{per_slot:?}: older");
+        s.finish();
+        // After the call the flag is stale: the next call journals it.
+        s.begin();
+        let before = s.journal.edges.len();
+        s.write_block_priors(fresh, &priors);
+        assert_eq!(s.journal.edges.len(), before + 7, "{per_slot:?}: stale");
+        s.finish();
+    }
+}
+
+#[test]
+fn test_journal_failed_run_with_reused_slots_restores_bit_identical_tree() {
+    // #849 (rev2): tight pools evict inside the call, so new nodes reuse
+    // slots (slot regions) or blocks (an edge capacity) whose old edges
+    // are committed state; such a node is not fresh and its priors write
+    // is journalled. The failed call must restore the tree exactly.
+    // Evicting plans (node or edge) inside failed calls: diagnostics that
+    // a rollback does not restore, so their growth shows the reuse ran.
+    let mut evicted = 0u64;
+    for per_slot in [None, Some(3)] {
+        for seed in 0..24u32 {
+            let cfg = PuctConfig {
+                simulations: 48,
+                batch_size: 4,
+                ..PuctConfig::default()
+            };
+            let mut m = Mcts::new(pool_with(20, 4, per_slot), cfg).unwrap();
+            for _ in 0..=(seed % 3) {
+                m.run(&mut FailAt { calls: 0, at: 0 }).unwrap();
+            }
+            let before = m.pool().tree_hash();
+            let next = m.pool().next_alloc;
+            let plans = |m: &Mcts<Connect4, Masked>| {
+                let h = m.pool().victim_hist;
+                h[1] + h[2] + h[3] + m.pool().arena_stats().map_or(0, |a| a.edge_evictions)
+            };
+            let plans_before = plans(&m);
+            let at = seed % 5 + 2;
+            assert!(m.run(&mut FailAt { calls: 0, at }).is_err());
+            evicted += plans(&m) - plans_before;
+            assert_eq!(m.pool().tree_hash(), before, "{per_slot:?} seed {seed}");
+            assert_eq!(m.pool().next_alloc, next);
+            m.run(&mut FailAt { calls: 0, at: 0 }).unwrap();
+        }
+    }
+    assert!(evicted > 0, "no failed call evicted");
+}
