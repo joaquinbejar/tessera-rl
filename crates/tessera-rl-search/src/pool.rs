@@ -226,12 +226,19 @@ pub struct SearchPool<E: Environment, M: MaskProvider<E>> {
     pub(crate) protected: Vec<bool>,
     pub(crate) doomed: Vec<bool>,
     pub(crate) stack: Vec<u32>,
+    /// Eviction roots, and the slots of the root's tree that
+    /// `replace_root`'s walk collects (#872); `capacity` entries. It may
+    /// hold the last plan between calls: every use starts from a clear.
     pub(crate) evict_roots: Vec<u32>,
     /// Scratch heap storage of eviction planning, `capacity` entries.
     pub(crate) evict_order: Vec<core::cmp::Reverse<(u64, u32)>>,
     /// Test only: plans by victims chosen, `[0, 1, 2, 3+]` (#823).
     #[cfg(test)]
     pub(crate) victim_hist: [u64; 4],
+    /// Test only: the path `replace_root` takes, instead of the guard's
+    /// choice (#872).
+    #[cfg(test)]
+    pub(crate) force_root_path: Option<RootPath>,
     pub(crate) planned: Vec<Planned>,
     pub(crate) act_buf: Vec<i32>,
     /// The stepped children's records, taken before the commit.
@@ -287,6 +294,36 @@ fn options_error(option: &'static str, reason: &'static str) -> SearchError {
 
 fn idx(v: u32) -> usize {
     usize::try_from(v).unwrap_or(usize::MAX)
+}
+
+/// How `replace_root` finds the slots it frees (#872).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RootPath {
+    /// A walk of the root's tree and a sort: `O(live log live)`.
+    Walk,
+    /// A scan of every slot: `O(capacity)`, sequential.
+    Scan,
+}
+
+/// `replace_root` walks when the used slots (live plus retired, an upper
+/// bound on the live nodes) times this ratio stay below the capacity, and
+/// scans otherwise. Measured by the #872 p2 probe: the walk wins at 16x
+/// the tree on trees of 257 and 16 385 nodes, while at 8x it lost on the
+/// larger tree.
+pub(crate) const WALK_RATIO: u64 = 16;
+
+/// The path for a pool of `capacity` slots with `free` of them free. Wide
+/// arithmetic: no overflow near `u32::MAX`.
+#[must_use]
+pub(crate) fn root_path(capacity: u32, free: usize) -> RootPath {
+    let walked = u64::try_from(free)
+        .ok()
+        .and_then(|f| u64::from(capacity).checked_sub(f))
+        .and_then(|used| used.checked_mul(WALK_RATIO));
+    match walked {
+        Some(w) if w < u64::from(capacity) => RootPath::Walk,
+        _ => RootPath::Scan,
+    }
 }
 
 impl<E, M> SearchPool<E, M>
@@ -477,6 +514,8 @@ where
             evict_order: Vec::with_capacity(cap),
             #[cfg(test)]
             victim_hist: [0; 4],
+            #[cfg(test)]
+            force_root_path: None,
             planned: Vec::with_capacity(idx(batch)),
             act_buf: vec![0; idx(batch).saturating_mul(agents).saturating_mul(heads)],
             child_records: vec![*root; idx(batch)],
@@ -529,7 +568,7 @@ where
     }
 
     /// Live nodes, the root included. It scans every slot (`O(capacity)`):
-    /// for tests and reports, not for the hot path.
+    /// for tests, reports and debug checks, not for the hot path.
     #[must_use]
     pub fn live_nodes(&self) -> usize {
         self.nodes.iter().filter(|n| n.live).count()
@@ -1272,6 +1311,10 @@ where
 
     /// Replaces the whole tree by a new root.
     ///
+    /// Cost: when fewer than a sixteenth of the slots are in use, a walk of the
+    /// tree (`O(live log live)`); otherwise a scan of every slot
+    /// (`O(capacity)`). Both free the same slots in the same order (#872).
+    ///
     /// # Errors
     ///
     /// [`SearchError::DeterminizedPool`] on a pool made by
@@ -1305,28 +1348,112 @@ where
         Ok(())
     }
 
+    /// Collects every slot of the root's tree into `evict_roots`, through
+    /// the blocks' children; empty without a live root (#872).
+    fn collect_tree(&mut self) {
+        self.evict_roots.clear();
+        self.stack.clear();
+        if self.node(self.root).is_some_and(|n| n.live) {
+            self.stack.push(self.root);
+        }
+        while let Some(slot) = self.stack.pop() {
+            self.evict_roots.push(slot);
+            for i in self.block_range(slot) {
+                if let Some(&Edge { child, .. }) = self.edges.get(i)
+                    && child != NONE
+                {
+                    self.stack.push(child);
+                }
+            }
+        }
+    }
+
+    /// Test only: [`Self::collect_tree`].
+    #[cfg(test)]
+    pub(crate) fn collect_tree_for_test(&mut self) {
+        self.collect_tree();
+    }
+
+    /// Debug builds: every live node is in the root's tree (#872), the
+    /// invariant that lets `replace_root` walk instead of scan. Checked
+    /// before either path, so every `set_root` of a debug build tests it.
+    #[cfg(debug_assertions)]
+    fn debug_check_tree_holds_every_live_node(&mut self) {
+        self.collect_tree();
+        let walked = self.evict_roots.len();
+        self.evict_roots.clear();
+        debug_assert_eq!(walked, self.live_nodes(), "a live node outside the tree");
+    }
+
     /// [`Self::set_root`] without the mode check.
     pub(crate) fn replace_root(&mut self, record: &Record<E>) -> Result<NodeHandle, SearchError> {
-        self.protected.fill(false);
-        if let Some(held) = self.held_outside() {
-            return Err(SearchError::Held { slot: held });
-        }
-        let alloc = self.next_alloc;
-        let next = alloc.checked_add(1).ok_or(SearchError::CounterExhausted)?;
+        let path = root_path(self.capacity, self.free.len());
+        #[cfg(test)]
+        let path = self.force_root_path.unwrap_or(path);
+        self.replace_root_by(record, path)
+    }
+
+    /// [`Self::replace_root`] along `path`. Both paths free the same slots
+    /// (every live node, all in the root's tree) in ascending slot order
+    /// and report the same lowest held slot, so the pool ends identical.
+    fn replace_root_by(
+        &mut self,
+        record: &Record<E>,
+        path: RootPath,
+    ) -> Result<NodeHandle, SearchError> {
+        #[cfg(debug_assertions)]
+        self.debug_check_tree_holds_every_live_node();
         // Plan before freeing anything: after the frees, the free list
         // gains every live slot whose generation is not exhausted (those
         // retire). With none, nothing is changed (R38-02).
-        let reusable = self
-            .nodes
-            .iter()
-            .filter(|n| n.live && n.generation != u32::MAX)
-            .count();
-        if self.free.len() + reusable == 0 {
-            return Err(SearchError::CapacityExceeded {
-                capacity: self.capacity,
-            });
+        let (held, reusable) = match path {
+            RootPath::Walk => {
+                self.collect_tree();
+                let held = self
+                    .evict_roots
+                    .iter()
+                    .copied()
+                    .filter(|&s| self.node(s).is_some_and(|n| n.holds > 0))
+                    .min();
+                let reusable = self
+                    .evict_roots
+                    .iter()
+                    .filter(|&&s| self.node(s).is_some_and(|n| n.generation != u32::MAX))
+                    .count();
+                (held, reusable)
+            }
+            RootPath::Scan => {
+                self.protected.fill(false);
+                let reusable = self
+                    .nodes
+                    .iter()
+                    .filter(|n| n.live && n.generation != u32::MAX)
+                    .count();
+                (self.held_outside(), reusable)
+            }
+        };
+        let alloc = self.next_alloc;
+        let next = match self.root_plan(held, reusable, alloc) {
+            Ok(next) => next,
+            Err(e) => {
+                self.evict_roots.clear();
+                return Err(e);
+            }
+        };
+        match path {
+            RootPath::Walk => {
+                // Ascending slot order, as `free_unprotected` frees: the
+                // free list and the block lists end as the scan leaves them.
+                self.evict_roots.sort_unstable();
+                for i in 0..self.evict_roots.len() {
+                    if let Some(&slot) = self.evict_roots.get(i) {
+                        self.free_slot(slot);
+                    }
+                }
+                self.evict_roots.clear();
+            }
+            RootPath::Scan => self.free_unprotected(),
         }
-        self.free_unprotected();
         let Some(slot) = self.free_pop() else {
             return Err(SearchError::CapacityExceeded {
                 capacity: self.capacity,
@@ -1359,6 +1486,27 @@ where
         }
         self.root = slot;
         Ok(self.handle_of(slot))
+    }
+
+    /// The checks of [`Self::replace_root`], in its error order: a held
+    /// node, an exhausted allocation counter, no usable slot. The next
+    /// allocation counter on success.
+    fn root_plan(
+        &self,
+        held: Option<u32>,
+        reusable: usize,
+        alloc: u64,
+    ) -> Result<u64, SearchError> {
+        if let Some(held) = held {
+            return Err(SearchError::Held { slot: held });
+        }
+        let next = alloc.checked_add(1).ok_or(SearchError::CounterExhausted)?;
+        if self.free.is_empty() && reusable == 0 {
+            return Err(SearchError::CapacityExceeded {
+                capacity: self.capacity,
+            });
+        }
+        Ok(next)
     }
 
     /// Sets the searcher of a pool whose scratch pool has heuristic slots
