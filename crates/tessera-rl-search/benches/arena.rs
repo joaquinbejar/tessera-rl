@@ -87,7 +87,7 @@ where
     M: MaskProvider<E>,
 {
     let edges = opts.edge_capacity.and_then(|e| {
-        let per_slot = e.get() / opts.capacity.get();
+        let per_slot = e.get() / opts.capacity;
         NonZeroU32::new(capacity.saturating_mul(per_slot).max(actions))
     });
     SearchPool::<E, M>::bytes_with_edges(capacity, actions, edges, 0)
