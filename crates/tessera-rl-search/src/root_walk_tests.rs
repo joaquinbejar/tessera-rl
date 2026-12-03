@@ -157,7 +157,13 @@ fn both<P, R>(
         pool(&mut p).force_root_path = Some(path);
         let r = f(&mut p);
         let s = pool(&mut p);
-        assert_eq!(s.evict_roots, [] as [u32; 0], "{path:?} left its scratch");
+        // The walk collects into the eviction scratch and must leave it
+        // empty. The scan never touches it: what the last expand's plan
+        // left there stays in a release build (in a debug build the tree
+        // check before either path clears it).
+        if path == RootPath::Walk {
+            assert_eq!(s.evict_roots, [] as [u32; 0], "the walk left its scratch");
+        }
         let hash = s.tree_hash();
         (r, state(s, hash))
     })
