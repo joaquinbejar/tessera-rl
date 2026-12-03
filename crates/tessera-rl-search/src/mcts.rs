@@ -833,7 +833,14 @@ where
                     _ => self.select(s),
                 };
                 let Some((a, i)) = pick else {
-                    return Err(SearchError::TerminalNode);
+                    // A forced root action is legal, so it is in the root's
+                    // block (the dense layout reported this as
+                    // VisitsExhausted, from the missing edge; #848 nit).
+                    return Err(if matches!(forced, Some(Some(_))) && s == self.pool.root {
+                        SearchError::VisitsExhausted
+                    } else {
+                        SearchError::TerminalNode
+                    });
                 };
                 self.add_virtual_loss(i)?;
                 let child = self.pool.edges.get(i).map_or(NONE, |e| e.child);

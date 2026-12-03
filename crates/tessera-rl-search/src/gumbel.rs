@@ -265,6 +265,14 @@ impl Gumbel {
 
     /// The call's setup: `g` from `rng` (its first `A` draws), logits from
     /// the tree priors `pi` over `legal`, `S_0` and the first phase.
+    /// Replaces the survivors (tests only): forces the root actions the
+    /// next collection visits.
+    #[cfg(test)]
+    pub(crate) fn force_survivors(&mut self, actions: &[u32]) {
+        self.survivors.clear();
+        self.survivors.extend_from_slice(actions);
+    }
+
     pub(crate) fn begin(&mut self, rng: &mut StepRng, pi: impl Fn(usize) -> (f64, bool)) {
         noise::gumbel(rng, &mut self.g);
         self.setup(pi);
