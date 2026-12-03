@@ -367,7 +367,10 @@ fn test_replace_root_walk_on_a_determinized_pool_leaves_equal_pools() {
         m.run(&mut Scripted::good()).unwrap();
         m.pool_mut().force_root_path = Some(path);
         let r = m.pool_mut().set_root_determinized(&root, how(1));
-        assert_eq!(m.pool().evict_roots, [] as [u32; 0]);
+        // Only the walk uses the scratch (see `both`).
+        if path == RootPath::Walk {
+            assert_eq!(m.pool().evict_roots, [] as [u32; 0]);
+        }
         (r, state(m.pool(), m.pool().tree_hash()))
     });
     assert!(out[0].0.is_ok());

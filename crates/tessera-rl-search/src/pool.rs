@@ -227,8 +227,8 @@ pub struct SearchPool<E: Environment, M: MaskProvider<E>> {
     pub(crate) doomed: Vec<bool>,
     pub(crate) stack: Vec<u32>,
     /// Eviction roots, and the slots of the root's tree that
-    /// `replace_root`'s walk collects (#872); `capacity` entries, empty
-    /// between calls.
+    /// `replace_root`'s walk collects (#872); `capacity` entries. It may
+    /// hold the last plan between calls: every use starts from a clear.
     pub(crate) evict_roots: Vec<u32>,
     /// Scratch heap storage of eviction planning, `capacity` entries.
     pub(crate) evict_order: Vec<core::cmp::Reverse<(u64, u32)>>,
