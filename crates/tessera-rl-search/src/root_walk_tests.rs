@@ -368,6 +368,49 @@ fn test_replace_root_walk_on_a_determinized_pool_leaves_equal_pools() {
     assert_same(out);
 }
 
+/// A search that evicted before `set_root`: node evictions (64 slots,
+/// 256 simulations a call) or edge evictions (1024 slots, an edge
+/// capacity of 512 entries). The walk follows the links eviction left.
+fn evicted(edges: bool) -> Mcts<Connect4, Masked> {
+    let mut o = if edges {
+        let mut o = options(1_024, false);
+        o.edge_capacity = NonZeroU32::new(512);
+        o
+    } else {
+        options(64, false)
+    };
+    o.eviction = Eviction::Oldest;
+    let pool = SearchPool::new(Connect4Config {}, o, &c4_root(), EnvPool::with_masks).unwrap();
+    let mut m = Mcts::new(pool, cfg(256)).unwrap();
+    for _ in 0..3 {
+        m.run(&mut Scripted::good()).unwrap();
+    }
+    let s = m.pool();
+    if edges {
+        let evictions = s.lists.as_ref().map_or(0, |l| l.edge_evictions);
+        assert!(evictions > 0, "no edge eviction happened");
+    } else {
+        let h = s.victim_hist;
+        assert!(
+            h.iter().skip(1).any(|&n| n > 0),
+            "no node eviction happened: {h:?}"
+        );
+    }
+    m
+}
+
+#[test]
+fn test_replace_root_walk_after_node_and_edge_evictions_leaves_equal_pools() {
+    let start = c4_root();
+    for edges in [false, true] {
+        assert_same(both(
+            || evicted(edges),
+            pool_of,
+            |m| m.pool_mut().set_root(&start),
+        ));
+    }
+}
+
 #[test]
 fn test_replace_root_walk_with_no_usable_slot_changes_nothing() {
     let make = || {
