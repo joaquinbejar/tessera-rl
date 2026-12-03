@@ -152,7 +152,10 @@ class Search:
     """A PUCT search. ``env_id`` is the environment (``tessera/Connect4-v1``);
     options: ``capacity`` (nodes, default 4096), ``batch`` (children stepped
     per batch, default 8), ``eviction`` (``"strict"`` or ``"oldest"``),
-    ``c_puct``, ``fpu``, ``virtual_loss``, ``batch_size``, ``simulations``,
+    ``edge_capacity`` (entries of the edge arena, at least the action count;
+    by default every node keeps room for every action; with it a node's
+    edges take only its legal actions, and a full arena evicts under
+    ``"oldest"`` or raises ``SearchError``), ``c_puct``, ``fpu``, ``virtual_loss``, ``batch_size``, ``simulations``,
     ``noise_alpha`` with ``noise_epsilon`` (root Dirichlet noise), ``seed``.
 
     ``root`` is ``"puct"`` (the default) or ``"gumbel"``; the Gumbel root

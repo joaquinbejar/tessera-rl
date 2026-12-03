@@ -226,4 +226,81 @@ where
             }
         }
     }
+
+    /// Reserves the staged children's edge blocks under an edge capacity
+    /// (ADR-0104 decision 5, ADR-0107 plan D3), after the step, so the
+    /// commit stays infallible. The planned node evictions are committed
+    /// first, so their blocks are free before anything is allocated. A
+    /// block that does not fit evicts the oldest unprotected node and
+    /// retries; each retry frees a live node, so the loop ends.
+    ///
+    /// Changes the tree: callers run it inside a journal.
+    ///
+    /// # Errors
+    ///
+    /// [`SearchError::EdgesExhausted`] when a block does not fit and the
+    /// pool is strict or nothing is evictable.
+    pub(crate) fn plan_blocks(&mut self) -> Result<(), SearchError> {
+        self.commit_evictions();
+        self.evict_roots.clear();
+        let mut protected = false;
+        for row in 0..self.planned.len() {
+            if self.child_terminal.get(row).copied().unwrap_or(true) {
+                continue;
+            }
+            let len = self.row_len(Some(row));
+            let (first, fresh) = loop {
+                if let Some(got) = self.alloc_block(len) {
+                    break got;
+                }
+                if !protected {
+                    self.protect_batch();
+                    protected = true;
+                }
+                self.evict_for_edges(len)?;
+            };
+            if let Some(p) = self.planned.get_mut(row) {
+                p.first = Some(first);
+                p.block_fresh = fresh;
+            }
+        }
+        Ok(())
+    }
+
+    /// The protected set of a batch: the root's path, held nodes and
+    /// their paths, and every planned parent's path (each leaf's virtual
+    /// loss and backup edges). A child already given a block is not a
+    /// node yet: its block is off the lists, so it needs no flag.
+    fn protect_batch(&mut self) {
+        self.protected.fill(false);
+        self.doomed.fill(false);
+        self.protect_path(self.root);
+        for slot in 0..self.capacity {
+            if self.node(slot).is_some_and(|n| n.live && n.holds > 0) {
+                self.protect_path(slot);
+            }
+        }
+        for i in 0..self.planned.len() {
+            if let Some(p) = self.planned.get(i).map(|p| p.parent) {
+                self.protect_path(p);
+            }
+        }
+    }
+
+    /// Frees the oldest unprotected node and its subtree for a block of
+    /// `needed` entries (ADR-0104 decision 5, step d).
+    fn evict_for_edges(&mut self, needed: u32) -> Result<(), SearchError> {
+        let free = self.lists.as_ref().map_or(0, |l| l.scalars.free_entries);
+        if self.eviction == Eviction::Strict {
+            return Err(SearchError::EdgesExhausted { needed, free });
+        }
+        let Some(victim) = self.oldest_evictable() else {
+            return Err(SearchError::EdgesExhausted { needed, free });
+        };
+        self.free_subtree(victim);
+        if let Some(l) = self.lists.as_mut() {
+            l.edge_evictions = l.edge_evictions.saturating_add(1);
+        }
+        Ok(())
+    }
 }

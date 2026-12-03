@@ -17,6 +17,7 @@
 //!   declares `ActionMask::head_active` ignores its inactive heads in the
 //!   step, so search's canonical joints stand for every game action once.
 
+mod arena;
 mod determinize;
 mod error;
 mod evaluator;
@@ -34,6 +35,7 @@ mod pool;
 mod stacks;
 mod value;
 
+pub use arena::ArenaStats;
 pub use determinize::{
     Determinization, ROLLOUT, SAMPLER, rollout_identity, rollout_salt, sampler_identity,
     sampler_salt,
@@ -53,6 +55,8 @@ pub use options::{Eviction, SearchOptions};
 pub use pool::{MAX_JOINT_ACTIONS, SearchPool};
 pub use value::{ReturnSource, ValueMode};
 
+#[cfg(test)]
+mod arena_tests;
 #[cfg(test)]
 mod edge_block_tests;
 #[cfg(test)]

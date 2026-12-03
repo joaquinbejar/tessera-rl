@@ -109,6 +109,8 @@ fn test_evict_plan_by_heap_matches_scan() {
                     parent,
                     action: 0,
                     agent: None,
+                    first: None,
+                    block_fresh: false,
                 });
             }
             for need in 1..=usize::try_from(capacity).unwrap() {

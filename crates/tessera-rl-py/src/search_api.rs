@@ -21,11 +21,12 @@ use tessera_rl_search::{EvaluatorError, Eviction, ValueMode};
 /// The state behind a `Search` object.
 pub(crate) type SearchInner = Inner<dyn SearchOps>;
 
-pub(crate) const SEARCH_KEYS: [&str; 18] = [
+pub(crate) const SEARCH_KEYS: [&str; 19] = [
     "env_id",
     "capacity",
     "batch",
     "eviction",
+    "edge_capacity",
     "c_puct",
     "fpu",
     "virtual_loss",
@@ -92,6 +93,9 @@ pub(crate) fn apply_options(g: Gil, kw: &Kwargs<'_>, args: &mut SearchArgs) -> C
                 format!("eviction must be \"strict\" or \"oldest\", not {other:?}"),
             ));
         }
+    }
+    if let Some(v) = kw.u32(g, "edge_capacity")? {
+        args.edge_capacity = Some(v);
     }
     if let Some(v) = kw.f64(g, "c_puct")? {
         args.puct.c_puct = v;

@@ -172,6 +172,26 @@ pub enum SearchError {
     /// Eviction mode: no free slot and nothing evictable.
     #[error("no node is evictable")]
     Exhausted,
+    /// A node's edge block does not fit in the edge arena, and nothing is
+    /// evictable (or the pool is strict), ADR-0104 decision 5.
+    #[error("an edge block of {needed} entries does not fit ({free} entries free)")]
+    EdgesExhausted {
+        /// Entries the block needs.
+        needed: u32,
+        /// Free entries in the arena, fragmented.
+        free: u64,
+    },
+    /// An explicit `edge_capacity` outside `[min, max]` (ADR-0104
+    /// decision 5).
+    #[error("edge capacity {requested} is outside [{min}, {max}]")]
+    EdgeCapacity {
+        /// The requested capacity.
+        requested: u32,
+        /// The joint action count: the root's block must fit.
+        min: u32,
+        /// `u32::MAX - 1` (`u32::MAX` is reserved).
+        max: u32,
+    },
     /// The allocation counter would overflow.
     #[error("the allocation counter is exhausted")]
     CounterExhausted,
