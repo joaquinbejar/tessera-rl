@@ -70,12 +70,25 @@ fn poison(s: &mut Pool, slot: u32) {
     n.evaluated = true;
 }
 
-fn state(s: &Pool) -> (Vec<Edge>, Vec<u32>, Vec<crate::pool::Node>, u64) {
+/// The pool state a block write may touch: the arena, the nodes, the
+/// tree hash, and the two legal-row buffers it reads (unchanged).
+type State = (
+    Vec<Edge>,
+    Vec<u32>,
+    Vec<crate::pool::Node>,
+    u64,
+    Vec<bool>,
+    Vec<bool>,
+);
+
+fn state(s: &Pool) -> State {
     (
         s.edges.clone(),
         s.edge_actions.clone(),
         s.nodes.clone(),
         s.tree_hash(),
+        s.root_legal.clone(),
+        s.child_masks.clone(),
     )
 }
 
@@ -122,7 +135,7 @@ fn test_set_block_full_row_fast_and_entry_paths_same_state() {
     }
     assert_eq!(state(&a), state(&b));
     assert_eq!(state(&a), reference);
-    let (edges, actions, nodes, _) = reference;
+    let (edges, actions, nodes, ..) = reference;
     for &slot in &slots_a {
         let base = a.block_base(slot);
         assert_eq!(&actions[base..base + 7], &[0, 1, 2, 3, 4, 5, 6]);
@@ -130,6 +143,22 @@ fn test_set_block_full_row_fast_and_entry_paths_same_state() {
         let n = nodes[usize::try_from(slot).unwrap()];
         assert_eq!((n.len, n.evaluated), (7, false));
     }
+    // The root (`child_row` `None`), journal off: A through `set_block`
+    // (the fast path, asserted), B through the per-entry write.
+    let root = a.resolve(a.root()).unwrap();
+    assert!(a.row_is_full(None));
+    assert!(block_fast_path(a.lists.is_none(), a.journal.on(), || true));
+    poison(&mut a, root);
+    poison(&mut b, root);
+    a.set_block(root, None, true, None);
+    let base = b.block_base(root);
+    b.write_block_entries(root, base, None, true);
+    let (sa, sb) = (state(&a), state(&b));
+    assert_eq!(sa, sb);
+    assert_eq!(&sa.1[base..base + 7], &[0, 1, 2, 3, 4, 5, 6]);
+    assert!(sa.0[base..base + 7].iter().all(|e| *e == Edge::EMPTY));
+    let reference = state(&pool(""));
+    assert_eq!((&sa.4, &sa.5), (&reference.4, &reference.5));
 }
 
 /// (b) Column 0 full: the root and its children have six legal joints,

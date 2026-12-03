@@ -815,9 +815,15 @@ where
 
     /// The legal joints in a row: the length of its block.
     pub(crate) fn row_len(&self, child_row: Option<usize>) -> u32 {
-        let n = self
-            .legal_row(child_row)
-            .map_or(0, |r| r.iter().filter(|&&legal| legal).count());
+        let width = idx(self.actions);
+        let row = match child_row {
+            None => self.root_legal.get(..width),
+            Some(row) => {
+                let from = row.saturating_mul(width);
+                self.child_masks.get(from..from.saturating_add(width))
+            }
+        };
+        let n = row.map_or(0, |r| r.iter().filter(|&&legal| legal).count());
         u32::try_from(n).unwrap_or(0)
     }
 
@@ -878,22 +884,15 @@ where
     /// every one of the `J` joints.
     #[must_use]
     pub(crate) fn row_is_full(&self, child_row: Option<usize>) -> bool {
-        self.legal_row(child_row)
-            .is_some_and(|r| r.iter().all(|&legal| legal))
-    }
-
-    /// A legal row of `J` flags: the root's (`child_row` `None`) or staged
-    /// child row `row`; `None` outside its buffer. The one slicing that
-    /// [`Self::row_len`] and [`Self::row_is_full`] share (#872).
-    fn legal_row(&self, child_row: Option<usize>) -> Option<&[bool]> {
         let width = idx(self.actions);
-        match child_row {
+        let row = match child_row {
             None => self.root_legal.get(..width),
             Some(row) => {
                 let from = row.saturating_mul(width);
                 self.child_masks.get(from..from.saturating_add(width))
             }
-        }
+        };
+        row.is_some_and(|r| r.iter().all(|&legal| legal))
     }
 
     /// The full block at `base`: every edge empty and the actions `0..J`
