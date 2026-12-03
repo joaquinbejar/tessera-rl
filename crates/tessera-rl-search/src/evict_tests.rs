@@ -60,7 +60,7 @@ fn pool(capacity: u32, batch: u32) -> SearchPool<Connect4, Masked> {
 fn live(s: &SearchPool<Connect4, Masked>) -> Vec<u32> {
     (0u32..)
         .zip(&s.nodes)
-        .filter(|(_, n)| n.live())
+        .filter(|(_, n)| n.live)
         .map(|(slot, _)| slot)
         .collect()
 }
