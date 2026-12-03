@@ -183,6 +183,7 @@ the API is not stable, and any 0.x release may break it.
 
 ### Changed
 
+- The pinned toolchain moves to Rust 1.100.1 (`rust-toolchain.toml`, #828). The trybuild UI expectations follow 1.100.1's `required by a bound` notes, which also print the enclosing trait or impl line, and the facade API snapshot records the new toolchain (rustdoc JSON format 61, no API change). The workspace drops `package.homepage`, which equalled `package.repository` and which cargo 1.100 reports as redundant. The gungraun gate, its bless workflow and the ONNX container tests move with it to the `rust:1.100.1` image (pinned by its multi-arch index digest, `sha256:a3bc561e...`), whose glibc is 2.41-12+deb13u5: `scripts/gungraun_apt.sh` installs that `libc6-dbg` and Valgrind 1:3.24.0-3 from snapshot 20261130T000000Z, and the gungraun baseline is re-blessed there (run 46972818606). Every case is within 0.25% of the previous baseline (largest: `tag_pool_step` -0.245%), inside the 2% band.
 - The minimum supported Rust version is 1.96 (was 1.95), so that it is at most 4 stable releases behind the newest stable, 1.100, as ADR-0094 item 6 and the release checklist require (#386). It applies to the workspace `rust-version`, CI's `msrv` job, the `cargo tessera new` templates, the host order book example, the Burn integration and the study kit crates.
 - Python borrowed outputs (Sync mode): the exports behind the borrowed views are built once per environment and cloned per call, instead of rebuilt per view per call (region lookup, checks and three allocations per view). Each call still makes new view objects with their own generation (#824).
 - `Env.step`, `reset` and the other calls that return a `Step` wrap borrowed outputs with less per-call Python work (#837): the output mode, the observation leaf names and the field order are set up once per environment, and `Step` is built positionally. Every call still makes one fresh read-only array per native view (same borrow window and `is_stale`), and the returned `Step` is unchanged.
@@ -239,6 +240,7 @@ the API is not stable, and any 0.x release may break it.
 
 ### Fixed
 
+- pin-project-lite 0.2.17 (through `tracing`) is yanked upstream for a soundness fix in its macro checks, which made `cargo deny` fail; every lock that pinned it (the root, `examples/host_orderbook`, `fuzz` and the five study crates; and `integrations/burn`, which pinned 0.2.18, also yanked) now locks 0.2.19, with no other change (#864).
 - `integrations/burn/Cargo.lock` lists the `tessera-rl-simd` dependency of `tessera-rl-core` and `tessera-rl-engine` (added in #679), so the burn-check job resolves with `--locked` again; no locked version changes.
 - The nightly Miri job finishes again (#854). Since 2026-11-25 it had run into its 6 h limit in `tessera-rl-core`, before reaching the engine, pyffi, simd and classic steps. The cause was tests added on 2026-11-24 that are slow under Miri:
   - the 16 MiB asset input test (hours), now ignored under Miri with its reason; it runs natively;

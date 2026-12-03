@@ -120,6 +120,14 @@ def test_onnx_container_image_is_gungraun_digest():
     assert f"image: {image}" in _job("gungraun")
 
 
+def test_onnx_container_toolchain_is_the_image_tag():
+    # The container runs the image's own toolchain, not rust-toolchain.toml's
+    # (the container is offline): it must name the tag of the pinned image (#828).
+    image = re.search(r"ONNX_TEST_IMAGE: rust:([0-9.]+)@", CLIPPY_TEST).group(1)
+    toolchain = re.search(r'^toolchain="([0-9.]+)-\$\(uname -m\)-unknown-linux-gnu"$', RUNNER, re.M).group(1)
+    assert toolchain == image
+
+
 def test_onnx_native_mode_per_runner():
     legs = dict(re.findall(r"- os: (\S+)\n\s+onnx_native: (\S+)", CLIPPY_TEST))
     assert legs == {"xaskar": "forbid", "m4-linux-arm64": "if-no-docker", "m4": "always"}
