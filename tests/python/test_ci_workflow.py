@@ -174,6 +174,9 @@ def test_ci_windows_python_job_is_the_wheels_windows_call():
     ci = call.search(JOBS["windows-python"])
     wheels = call.search(_wheels_job("windows"))
     assert ci and wheels and ci.groups() == wheels.groups()
+    # The workflow-level RUSTFLAGS would be refused by wheel_job.sh (#874).
+    assert "RUSTFLAGS: -D warnings" in CI.split("\njobs:", 1)[0]
+    assert "      - run: env -u RUSTFLAGS scripts/wheel_job.sh x86_64-pc-windows-msvc " in JOBS["windows-python"]
     assert re.search(r"^    timeout-minutes: 120$", JOBS["windows-python"], re.M)
     assert "if: always()" in JOBS["windows-python"] and "checks.json" in JOBS["windows-python"]
 
