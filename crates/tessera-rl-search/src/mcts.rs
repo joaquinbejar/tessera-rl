@@ -410,7 +410,7 @@ where
 
     /// Whether `slot` has priors (it was evaluated).
     fn evaluated(&self, slot: u32) -> bool {
-        self.pool.node(slot).is_some_and(|n| n.evaluated())
+        self.pool.node(slot).is_some_and(|n| n.evaluated)
     }
 
     /// The search stream of call `calls`: the root instance's identity
@@ -496,7 +496,7 @@ where
 
     /// Whether the root is terminal (a call on it is an error).
     pub(crate) fn root_terminal(&self) -> bool {
-        self.pool.node(self.pool.root).is_some_and(|n| n.terminal())
+        self.pool.node(self.pool.root).is_some_and(|n| n.terminal)
     }
 
     /// Whether the root has no priors yet.
@@ -820,7 +820,7 @@ where
             if node.parent == NONE {
                 break;
             }
-            (s, a, from) = (node.parent, u32::from(node.action), s);
+            (s, a, from) = (node.parent, node.action, s);
         }
         Ok(())
     }
@@ -851,7 +851,7 @@ where
                         row: self.requests.len(),
                     };
                 }
-                if self.pool.node(child).is_some_and(|n| n.terminal()) {
+                if self.pool.node(child).is_some_and(|n| n.terminal) {
                     break Leaf::Terminal { slot: child };
                 }
                 s = child;
@@ -876,7 +876,7 @@ where
                         let (p, a) = self
                             .pool
                             .node(slot)
-                            .map_or((NONE, 0), |n| (n.parent, u32::from(n.action)));
+                            .map_or((NONE, 0), |n| (n.parent, n.action));
                         self.remove_path_virtual_loss(p, a)?;
                     }
                 }
@@ -1090,7 +1090,7 @@ where
                 let Some(n) = self.pool.node(slot) else {
                     return Err(SearchError::TerminalNode);
                 };
-                (slot, n.parent, u32::from(n.action))
+                (slot, n.parent, n.action)
             }
         })
     }
@@ -1134,11 +1134,11 @@ where
                 let Some(n) = self.pool.node(slot) else {
                     return Err(SearchError::TerminalNode);
                 };
-                (slot, n.parent, u32::from(n.action))
+                (slot, n.parent, n.action)
             }
         };
         let mover = self.mover(parent)?;
-        if self.pool.node(node).is_some_and(|n| n.terminal()) {
+        if self.pool.node(node).is_some_and(|n| n.terminal) {
             let r = self
                 .pool
                 .rewards
@@ -1203,7 +1203,7 @@ where
                 if here != up {
                     v = -v;
                 }
-                (s, a, from) = (node.parent, u32::from(node.action), s);
+                (s, a, from) = (node.parent, node.action, s);
             }
         }
         Ok(())
@@ -1217,7 +1217,7 @@ where
         let (node, parent, action) = self.leaf_edge(leaf)?;
         // The value below the leaf edge: none at a terminal node (`V = 0`,
         // so the edge's value is its reward), else the evaluator's.
-        let below = if self.pool.node(node).is_some_and(|n| n.terminal()) {
+        let below = if self.pool.node(node).is_some_and(|n| n.terminal) {
             None
         } else {
             let v = self.evaluated_value(leaf)?;

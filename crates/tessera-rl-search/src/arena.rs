@@ -352,7 +352,7 @@ where
     pub fn live_edge_entries(&self) -> u64 {
         self.nodes
             .iter()
-            .filter(|n| n.live())
+            .filter(|n| n.live)
             .map(|n| u64::from(n.len))
             .sum()
     }

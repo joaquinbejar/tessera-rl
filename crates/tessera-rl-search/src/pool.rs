@@ -74,107 +74,57 @@ pub(crate) fn fill_legal(
     }
 }
 
-/// One node slot, 32 bytes (#849): the joint-sized fields are `u16`
-/// (every joint index is below `MAX_JOINT_ACTIONS` = 4096, ADR-0086) and
-/// the four flags share one byte.
+/// One node slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Node {
-    /// Allocation number: the eviction order.
-    pub(crate) alloc: u64,
     /// The parent slot, `NONE` for the root.
     pub(crate) parent: u32,
+    /// The parent's action that leads here.
+    pub(crate) action: u32,
     /// Bumped when the slot is freed; `u32::MAX` retires the slot.
     pub(crate) generation: u32,
+    /// Allocation number: the eviction order.
+    pub(crate) alloc: u64,
     /// Handles held on the node (pending leaves included).
     pub(crate) holds: u32,
-    /// The block's first arena entry under an edge capacity (ADR-0107
-    /// decision 3); `NONE` without a block, unused with slot regions.
-    pub(crate) first: u32,
-    /// The parent's action that leads here (a joint index).
-    pub(crate) action: u16,
+    pub(crate) live: bool,
+    /// The step that made the node ended the episode.
+    pub(crate) terminal: bool,
     /// Edges in the node's block: its legal joints at creation, ascending
     /// (ADR-0104 decisions 1 and 2, ADR-0106). 0 for a terminal or free
     /// node.
-    pub(crate) len: u16,
-    /// The index of the edge leading here in the parent's block, so path
-    /// walks index the arena directly (#825); 0 for a root.
-    pub(crate) parent_k: u16,
-    /// [`Node::LIVE`], [`Node::TERMINAL`], [`Node::EVALUATED`] and
-    /// [`Node::FRESH`].
-    pub(crate) flags: u8,
-}
-
-// The node layout of #849: a change here changes the memory budget.
-const _: () = assert!(size_of::<Node>() == 32);
-
-impl Node {
-    const FREE: Self = Self {
-        alloc: 0,
-        parent: NONE,
-        generation: 0,
-        holds: 0,
-        first: NONE,
-        action: 0,
-        len: 0,
-        parent_k: 0,
-        flags: 0,
-    };
-
-    /// The slot holds a node.
-    const LIVE: u8 = 1;
-    /// The step that made the node ended the episode.
-    const TERMINAL: u8 = 2;
+    pub(crate) len: u32,
     /// The node's priors were written (ADR-0104 decision 3 as amended by
     /// ADR-0106): only then do its block's edges count as legal.
-    const EVALUATED: u8 = 4;
+    pub(crate) evaluated: bool,
+    /// The index of the edge leading here in the parent's block, so path
+    /// walks index the arena directly (#825); 0 for a root.
+    pub(crate) parent_k: u32,
+    /// The block's first arena entry under an edge capacity (ADR-0107
+    /// decision 3); `NONE` without a block, unused with slot regions.
+    pub(crate) first: u32,
     /// Made in the journaled call that `alloc` dates (#849): its slot (slot
     /// regions) or block (an edge capacity) was free when that call began,
     /// so a rollback leaves its edges dead and their writes need no journal
     /// entries. Meaningful only while `alloc >= Journal::next_alloc`.
-    const FRESH: u8 = 8;
-
-    /// The flag byte of a node as created: never evaluated yet.
-    #[must_use]
-    pub(crate) const fn flags_of(live: bool, terminal: bool, fresh: bool) -> u8 {
-        (if live { Self::LIVE } else { 0 })
-            | (if terminal { Self::TERMINAL } else { 0 })
-            | (if fresh { Self::FRESH } else { 0 })
-    }
-
-    #[must_use]
-    pub(crate) const fn live(&self) -> bool {
-        self.flags & Self::LIVE != 0
-    }
-
-    #[must_use]
-    pub(crate) const fn terminal(&self) -> bool {
-        self.flags & Self::TERMINAL != 0
-    }
-
-    #[must_use]
-    pub(crate) const fn evaluated(&self) -> bool {
-        self.flags & Self::EVALUATED != 0
-    }
-
-    #[must_use]
-    pub(crate) const fn fresh(&self) -> bool {
-        self.flags & Self::FRESH != 0
-    }
-
-    pub(crate) const fn set_evaluated(&mut self, on: bool) {
-        if on {
-            self.flags |= Self::EVALUATED;
-        } else {
-            self.flags &= !Self::EVALUATED;
-        }
-    }
+    pub(crate) fresh: bool,
 }
 
-/// A joint-sized value as stored in a node: below `MAX_JOINT_ACTIONS`
-/// by construction (checked at pool construction), 0 if it ever were not.
-fn joint16(v: u32) -> u16 {
-    debug_assert!(v <= MAX_JOINT_ACTIONS, "a joint-sized value fits u16");
-    u16::try_from(v).unwrap_or(0)
+impl Node {
+    const FREE: Self = Self {
+        parent: NONE,
+        action: 0,
+        generation: 0,
+        alloc: 0,
+        holds: 0,
+        live: false,
+        terminal: false,
+        len: 0,
+        evaluated: false,
+        parent_k: 0,
+        first: NONE,
+        fresh: false,
+    };
 }
 
 /// One edge: a legal action of its node (the joint index is kept apart,
@@ -577,7 +527,7 @@ where
     /// for tests and reports, not for the hot path.
     #[must_use]
     pub fn live_nodes(&self) -> usize {
-        self.nodes.iter().filter(|n| n.live()).count()
+        self.nodes.iter().filter(|n| n.live).count()
     }
 
     /// The root.
@@ -699,7 +649,7 @@ where
         } else {
             idx(n.first)
         };
-        base..base.saturating_add(usize::from(n.len))
+        base..base.saturating_add(idx(n.len))
     }
 
     /// `slot`'s block: its legal joints, ascending, and their edges.
@@ -749,10 +699,9 @@ where
     #[inline]
     pub(crate) fn path_pos(&self, slot: u32, action: u32, from: u32) -> Option<usize> {
         match self.node(from) {
-            Some(n) if n.live() && n.parent == slot && u32::from(n.action) == action => Some(
-                self.block_base(slot)
-                    .saturating_add(usize::from(n.parent_k)),
-            ),
+            Some(n) if n.live && n.parent == slot && n.action == action => {
+                Some(self.block_base(slot).saturating_add(idx(n.parent_k)))
+            }
             _ => self.edge_pos(slot, action),
         }
     }
@@ -760,7 +709,7 @@ where
     /// Whether edge `(slot, action)` is legal: the node was evaluated and
     /// the action is in its block (the former `Edge::legal`).
     pub(crate) fn is_legal(&self, slot: u32, action: u32) -> bool {
-        self.node(slot).is_some_and(|n| n.evaluated()) && self.edge_pos(slot, action).is_some()
+        self.node(slot).is_some_and(|n| n.evaluated) && self.edge_pos(slot, action).is_some()
     }
 
     /// Takes the legal row of `J` flags out of its buffer: the root's
@@ -829,7 +778,7 @@ where
                 first
             } else {
                 if let Some(&Node { first, len, .. }) = self.node(slot) {
-                    self.free_block(first, u32::from(len));
+                    self.free_block(first, len);
                 }
                 let len = self.row_len(child_row);
                 let got = self.alloc_block(len);
@@ -862,8 +811,8 @@ where
         }
         self.put_row(child_row, buf);
         if let Some(n) = self.node_mut(slot) {
-            n.len = joint16(u32::try_from(len).unwrap_or(0));
-            n.set_evaluated(false);
+            n.len = u32::try_from(len).unwrap_or(0);
+            n.evaluated = false;
         }
     }
 
@@ -877,7 +826,7 @@ where
             }
         }
         if let Some(n) = self.node_mut(slot) {
-            n.set_evaluated(false);
+            n.evaluated = false;
         }
     }
 
@@ -916,7 +865,7 @@ where
     /// [`SearchError::StaleHandle`] if the slot was freed or reused.
     pub fn resolve(&self, h: NodeHandle) -> Result<u32, SearchError> {
         match self.node(h.slot) {
-            Some(n) if n.live() && n.generation == h.generation => Ok(h.slot),
+            Some(n) if n.live && n.generation == h.generation => Ok(h.slot),
             _ => Err(SearchError::StaleHandle {
                 slot: h.slot,
                 generation: h.generation,
@@ -962,7 +911,7 @@ where
     /// A stale handle.
     pub fn is_terminal(&self, h: NodeHandle) -> Result<bool, SearchError> {
         let slot = self.resolve(h)?;
-        Ok(self.node(slot).is_some_and(|n| n.terminal()))
+        Ok(self.node(slot).is_some_and(|n| n.terminal))
     }
 
     /// The rewards of the step that made `h`, one per agent (zero for the
@@ -991,7 +940,7 @@ where
         Ok(self
             .node(slot)
             .filter(|n| n.parent != NONE)
-            .map(|n| (self.handle_of(n.parent), u32::from(n.action))))
+            .map(|n| (self.handle_of(n.parent), n.action)))
     }
 
     /// The child of `h` through `action`, if expanded.
@@ -1113,7 +1062,7 @@ where
         let journal = !self.journal.on()
             || !self
                 .node(slot)
-                .is_some_and(|n| n.fresh() && n.alloc >= self.journal.next_alloc);
+                .is_some_and(|n| n.fresh && n.alloc >= self.journal.next_alloc);
         for i in self.block_range(slot) {
             let a = self.edge_actions.get(i).copied().unwrap_or(0);
             let p = priors.get(idx(a)).copied().unwrap_or(0.0);
@@ -1125,7 +1074,7 @@ where
             }
         }
         if let Some(n) = self.node_mut(slot) {
-            n.set_evaluated(true);
+            n.evaluated = true;
         }
     }
 
@@ -1171,7 +1120,7 @@ where
             return;
         };
         if self.lists.is_some() {
-            self.free_block(first, u32::from(len));
+            self.free_block(first, len);
         }
         let retired = generation == u32::MAX;
         if let Some(n) = self.node_mut(slot) {
@@ -1190,7 +1139,7 @@ where
     pub(crate) fn free_subtree(&mut self, top: u32) {
         if let Some(&Node { parent, action, .. }) = self.node(top)
             && parent != NONE
-            && let Some(e) = self.edge_mut(parent, u32::from(action))
+            && let Some(e) = self.edge_mut(parent, action)
         {
             e.child = NONE;
         }
@@ -1225,14 +1174,14 @@ where
         self.nodes
             .iter()
             .zip(&self.protected)
-            .position(|(n, &keep)| n.live() && n.holds > 0 && !keep)
+            .position(|(n, &keep)| n.live && n.holds > 0 && !keep)
             .and_then(|i| u32::try_from(i).ok())
     }
 
     /// Frees every live node outside the protected set, in slot order.
     fn free_unprotected(&mut self) {
         for slot in 0..self.capacity {
-            let live = self.node(slot).is_some_and(|n| n.live());
+            let live = self.node(slot).is_some_and(|n| n.live);
             let keep = self.protected.get(idx(slot)).copied().unwrap_or(true);
             if live && !keep {
                 self.free_slot(slot);
@@ -1330,7 +1279,7 @@ where
     pub(crate) fn attach_root_block(&mut self, record: &Record<E>) -> Result<(), SearchError> {
         self.compute_root_legal(record)?;
         let root = self.root;
-        if self.node(root).is_some_and(|n| !n.terminal()) {
+        if self.node(root).is_some_and(|n| !n.terminal) {
             self.set_block(root, None, true, None);
         }
         Ok(())
@@ -1350,7 +1299,7 @@ where
         let reusable = self
             .nodes
             .iter()
-            .filter(|n| n.live() && n.generation != u32::MAX)
+            .filter(|n| n.live && n.generation != u32::MAX)
             .count();
         if self.free.len() + reusable == 0 {
             return Err(SearchError::CapacityExceeded {
@@ -1368,7 +1317,8 @@ where
         if let Some(n) = self.node_mut(slot) {
             *n = Node {
                 alloc,
-                flags: Node::flags_of(true, terminal, false),
+                live: true,
+                terminal,
                 ..Node {
                     generation: n.generation,
                     ..Node::FREE
@@ -1539,7 +1489,7 @@ where
         for (index, &(h, action)) in requests.iter().enumerate() {
             let parent = self.resolve(h)?;
             self.check_action(action)?;
-            if self.node(parent).is_some_and(|n| n.terminal()) {
+            if self.node(parent).is_some_and(|n| n.terminal) {
                 return Err(SearchError::TerminalNode);
             }
             if self.edge(parent, action).is_some_and(|e| e.child != NONE) {
@@ -1785,22 +1735,24 @@ where
                 .and_then(|i| i.checked_sub(self.block_base(p.parent)))
                 .and_then(|k| u32::try_from(k).ok())
                 .unwrap_or(0);
-            let fresh = if self.lists.is_some() {
-                p.block_fresh
-            } else {
-                fresh
-            };
             if let Some(node) = self.nodes.get_mut(idx(slot)) {
                 *node = Node {
                     parent: p.parent,
-                    action: joint16(p.action),
+                    action: p.action,
                     generation: node.generation,
                     alloc: base + u64::try_from(row).unwrap_or(0),
                     holds: 0,
+                    live: true,
+                    terminal,
                     len: 0,
-                    parent_k: joint16(parent_k),
+                    evaluated: false,
+                    parent_k,
                     first: NONE,
-                    flags: Node::flags_of(true, terminal, fresh),
+                    fresh: if self.lists.is_some() {
+                        p.block_fresh
+                    } else {
+                        fresh
+                    },
                 };
             }
             // The child's block from its staged legal row, the row its
@@ -1889,14 +1841,13 @@ where
         // The frame stacks of every node (ADR-0078 item 7); empty without.
         out.write_bytes(&self.stacks.tree);
         for n in &self.nodes {
-            for v in [n.parent, u32::from(n.action), n.generation, n.holds] {
+            for v in [n.parent, n.action, n.generation, n.holds] {
                 out.write_bytes(&v.to_le_bytes());
             }
             out.write_bytes(&n.alloc.to_le_bytes());
-            // Today's widths (#849 packs the node, not the hash).
-            out.write_bytes(&[u8::from(n.live()), u8::from(n.terminal())]);
-            out.write_bytes(&u32::from(n.len).to_le_bytes());
-            out.write_bytes(&[u8::from(n.evaluated())]);
+            out.write_bytes(&[u8::from(n.live), u8::from(n.terminal)]);
+            out.write_bytes(&n.len.to_le_bytes());
+            out.write_bytes(&[u8::from(n.evaluated)]);
         }
         // The logical edges (ADR-0104 decision 9): each node's block, its
         // joints and their statistics in block order. Dead arena entries
