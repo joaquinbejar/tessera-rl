@@ -1289,7 +1289,7 @@ where
                 break;
             }
             below = Some(ret);
-            (child, parent, action) = (parent, up.parent, up.action);
+            (child, parent, action) = (parent, up.parent, u32::from(up.action));
         }
         Ok(())
     }
