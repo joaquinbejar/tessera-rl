@@ -157,7 +157,7 @@ fn both<P, R>(
         pool(&mut p).force_root_path = Some(path);
         let r = f(&mut p);
         let s = pool(&mut p);
-        assert!(s.evict_roots.is_empty(), "{path:?} left its scratch");
+        assert_eq!(s.evict_roots, [] as [u32; 0], "{path:?} left its scratch");
         let hash = s.tree_hash();
         (r, state(s, hash))
     })
@@ -361,7 +361,7 @@ fn test_replace_root_walk_on_a_determinized_pool_leaves_equal_pools() {
         m.run(&mut Scripted::good()).unwrap();
         m.pool_mut().force_root_path = Some(path);
         let r = m.pool_mut().set_root_determinized(&root, how(1));
-        assert!(m.pool().evict_roots.is_empty());
+        assert_eq!(m.pool().evict_roots, [] as [u32; 0]);
         (r, state(m.pool(), m.pool().tree_hash()))
     });
     assert!(out[0].0.is_ok());

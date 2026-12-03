@@ -1465,7 +1465,7 @@ where
             return Err(SearchError::Held { slot: held });
         }
         let next = alloc.checked_add(1).ok_or(SearchError::CounterExhausted)?;
-        if self.free.len().checked_add(reusable).unwrap_or(usize::MAX) == 0 {
+        if self.free.is_empty() && reusable == 0 {
             return Err(SearchError::CapacityExceeded {
                 capacity: self.capacity,
             });
