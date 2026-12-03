@@ -100,6 +100,9 @@ pub(crate) struct Node {
     /// The index of the edge leading here in the parent's block, so path
     /// walks index the arena directly (#825); 0 for a root.
     pub(crate) parent_k: u32,
+    /// The block's first arena entry under an edge capacity (ADR-0107
+    /// decision 3); `NONE` without a block, unused with slot regions.
+    pub(crate) first: u32,
 }
 
 impl Node {
@@ -114,6 +117,7 @@ impl Node {
         len: 0,
         evaluated: false,
         parent_k: 0,
+        first: NONE,
     };
 }
 
@@ -146,6 +150,10 @@ pub(crate) struct Planned {
     /// The agent whose action the step takes; `None` at a node where the
     /// searcher is not acting (ADR-0093 decision 4: one edge, joint 0).
     pub(crate) agent: Option<usize>,
+    /// The child's block under an edge capacity, reserved by `stage`
+    /// (ADR-0107 plan D3), and whether it is fresh (no journal entries).
+    pub(crate) first: Option<u32>,
+    pub(crate) block_fresh: bool,
 }
 
 /// A bounded tree of environment records for search (ADR-0043).
@@ -170,6 +178,9 @@ pub struct SearchPool<E: Environment, M: MaskProvider<E>> {
     pub(crate) edges: Vec<Edge>,
     /// The joint index of each arena entry, parallel to `edges`.
     pub(crate) edge_actions: Vec<u32>,
+    /// The block allocator of an explicit `edge_capacity` (ADR-0104
+    /// decisions 4 to 6, ADR-0107); `None` keeps the slot regions.
+    pub(crate) lists: Option<crate::arena::Lists>,
     /// The root's legal row, computed by a scratch restore before the
     /// root is set (ADR-0106 decision 1); `J` entries.
     pub(crate) root_legal: Vec<bool>,
@@ -240,6 +251,23 @@ fn check_mask_offsets<E: Environment, M: MaskProvider<E>>(
         return Err(SearchError::UnsupportedActions);
     }
     Ok(())
+}
+
+/// An explicit `edge_capacity` must hold the root's block and leave
+/// `NONE` reserved (ADR-0104 decision 5).
+fn check_edge_capacity(
+    edge_capacity: Option<NonZeroU32>,
+    actions: u32,
+) -> Result<Option<u32>, SearchError> {
+    match edge_capacity {
+        None => Ok(None),
+        Some(e) if e.get() < actions || e.get() == NONE => Err(SearchError::EdgeCapacity {
+            requested: e.get(),
+            min: actions,
+            max: NONE - 1,
+        }),
+        Some(e) => Ok(Some(e.get())),
+    }
 }
 
 fn options_error(option: &'static str, reason: &'static str) -> SearchError {
@@ -391,15 +419,7 @@ where
                 found: root_bytes.len(),
             });
         }
-        let per_node = Self::bytes_per_node_with(actions, stack);
-        let bytes = per_node.saturating_mul(u64::from(capacity));
-        if bytes > options.budget_bytes {
-            return Err(SearchError::Budget {
-                bytes,
-                per_node,
-                budget: options.budget_bytes,
-            });
-        }
+        let edge_capacity = Self::check_budget(&options, actions, stack)?;
         scratch.reset_all(Reseed::Keep)?;
         let cap = idx(capacity);
         let agents = E::MAX_AGENTS;
@@ -414,14 +434,16 @@ where
             .ok()
             .and_then(|s| crate::obs_layout::observation_layout(&s))
             .unwrap_or_default();
+        let entries = edge_capacity.map_or(cap.saturating_mul(idx(actions)), idx);
         let mut pool = Self {
             obs_row_bytes,
             obs_leaves,
             obs_sets,
             records: vec![*root; cap],
             nodes: vec![Node::FREE; cap],
-            edges: vec![Edge::EMPTY; cap.saturating_mul(idx(actions))],
-            edge_actions: vec![0; cap.saturating_mul(idx(actions))],
+            edges: vec![Edge::EMPTY; entries],
+            edge_actions: vec![0; entries],
+            lists: edge_capacity.map(|e| crate::arena::Lists::new(e, actions)),
             root_legal: vec![false; idx(actions)],
             rewards: vec![0.0; cap.saturating_mul(agents)],
             free: (0..capacity).rev().collect(),
@@ -451,11 +473,12 @@ where
             child_terminal: vec![false; idx(batch)],
             child_rewards: vec![0.0; idx(batch).saturating_mul(agents)],
             child_masks: vec![true; idx(batch).saturating_mul(idx(actions))],
-            journal: crate::journal::Journal::new(cap, cap.saturating_mul(idx(actions)), agents),
+            journal: crate::journal::Journal::new(cap, entries, agents),
             mode: crate::determinize::RootMode::Full,
             stacks: crate::stacks::Stacks::new(stack, cap, idx(batch)),
         };
         pool.journal.reserve_stacks(stack.saturating_mul(cap));
+        pool.reserve_list_journal();
         pool.replace_root(root)?;
         pool.stacks.set_slot(idx(pool.root), root_bytes);
         Ok(pool)
@@ -510,6 +533,7 @@ where
         }
     }
 
+    #[inline]
     pub(crate) fn node(&self, slot: u32) -> Option<&Node> {
         self.nodes.get(idx(slot))
     }
@@ -519,19 +543,111 @@ where
         self.nodes.get_mut(idx(slot))
     }
 
-    /// The first arena entry of `slot`'s region.
+    /// Bytes `SearchPool::new` charges against the budget for `capacity`
+    /// node slots with `J = actions` (ADR-0104 decision 5, ADR-0107). With
+    /// `edge_capacity` unset, `capacity * bytes_per_node_with(actions,
+    /// stack_bytes)`; with it, the nodes without edges, plus per arena
+    /// entry the edge, its joint index, their journal copies and saved
+    /// flags, plus the free-list heads, their epochs and the bitmap with
+    /// their journal copies and flags.
+    #[must_use]
+    pub fn bytes_with_edges(
+        capacity: u32,
+        actions: u32,
+        edge_capacity: Option<NonZeroU32>,
+        stack_bytes: usize,
+    ) -> u64 {
+        let Some(entries) = edge_capacity else {
+            return Self::bytes_per_node_with(actions, stack_bytes)
+                .saturating_mul(u64::from(capacity));
+        };
+        let nodes = Self::bytes_per_node_with(0, stack_bytes).saturating_mul(u64::from(capacity));
+        let per_entry = size_of::<Edge>()
+            + size_of::<u32>()
+            + size_of::<(usize, Edge)>()
+            + size_of::<(usize, u32)>()
+            + 2;
+        let heads = idx(actions).saturating_add(1);
+        let words = heads.div_ceil(64);
+        let per_head = 2 * size_of::<u32>() + size_of::<(usize, u32, u32)>() + 1;
+        let per_word = size_of::<u64>() + size_of::<(usize, u64)>() + 1;
+        let lists = heads
+            .saturating_mul(per_head)
+            .saturating_add(words.saturating_mul(per_word));
+        let arena = idx(entries.get())
+            .saturating_mul(per_entry)
+            .saturating_add(lists);
+        nodes.saturating_add(u64::try_from(arena).unwrap_or(u64::MAX))
+    }
+
+    /// The edge arena's size when the pool was built with an
+    /// `edge_capacity` (ADR-0107); `None` with slot regions.
+    #[must_use]
+    pub fn edge_capacity(&self) -> Option<NonZeroU32> {
+        self.lists
+            .as_ref()
+            .and_then(|l| NonZeroU32::new(l.capacity))
+    }
+
+    /// Checks the edge capacity and the budget of `options` for `J =
+    /// actions` and `stack` bytes of frame stacks; returns the edge
+    /// capacity.
+    ///
+    /// # Errors
+    ///
+    /// [`SearchError::EdgeCapacity`] or [`SearchError::Budget`].
+    fn check_budget(
+        options: &SearchOptions,
+        actions: u32,
+        stack: usize,
+    ) -> Result<Option<u32>, SearchError> {
+        let edge_capacity = check_edge_capacity(options.edge_capacity, actions)?;
+        // With an edge capacity the edges are charged per arena entry.
+        let joints = if edge_capacity.is_some() { 0 } else { actions };
+        let per_node = Self::bytes_per_node_with(joints, stack);
+        let bytes = Self::bytes_with_edges(
+            options.capacity.get(),
+            actions,
+            options.edge_capacity,
+            stack,
+        );
+        if bytes > options.budget_bytes {
+            return Err(SearchError::Budget {
+                bytes,
+                per_node,
+                budget: options.budget_bytes,
+            });
+        }
+        Ok(edge_capacity)
+    }
+
+    /// The first arena entry of `slot`'s block: its region's start with
+    /// slot regions, the node's `first` with an edge capacity (ADR-0107).
+    #[inline]
     pub(crate) fn block_base(&self, slot: u32) -> usize {
+        if self.lists.is_some() {
+            return self.node(slot).map_or(usize::MAX, |n| idx(n.first));
+        }
         idx(slot).saturating_mul(idx(self.actions))
     }
 
-    /// The arena range of `slot`'s block (empty without one).
+    /// The arena range of `slot`'s block (empty without one): one node
+    /// read, the layout checked once.
+    #[inline]
     pub(crate) fn block_range(&self, slot: u32) -> core::ops::Range<usize> {
-        let base = self.block_base(slot);
-        let len = self.node(slot).map_or(0, |n| idx(n.len));
-        base..base.saturating_add(len)
+        let Some(n) = self.node(slot) else {
+            return 0..0;
+        };
+        let base = if self.lists.is_none() {
+            idx(slot).saturating_mul(idx(self.actions))
+        } else {
+            idx(n.first)
+        };
+        base..base.saturating_add(idx(n.len))
     }
 
     /// `slot`'s block: its legal joints, ascending, and their edges.
+    #[inline]
     pub(crate) fn block(&self, slot: u32) -> (&[u32], &[Edge]) {
         let r = self.block_range(slot);
         (
@@ -542,6 +658,7 @@ where
 
     /// The arena entry of edge `(slot, action)`, if the action is in the
     /// node's block.
+    #[inline]
     pub(crate) fn edge_pos(&self, slot: u32, action: u32) -> Option<usize> {
         let r = self.block_range(slot);
         let actions = self.edge_actions.get(r.clone())?;
@@ -551,10 +668,12 @@ where
             .map(|k| r.start.saturating_add(k))
     }
 
+    #[inline]
     pub(crate) fn edge(&self, slot: u32, action: u32) -> Option<&Edge> {
         self.edge_pos(slot, action).and_then(|i| self.edges.get(i))
     }
 
+    #[inline]
     pub(crate) fn edge_mut(&mut self, slot: u32, action: u32) -> Option<&mut Edge> {
         let i = self.edge_pos(slot, action)?;
         self.touch_edge(i);
@@ -562,6 +681,7 @@ where
     }
 
     /// The edge at arena position `i`, journalled before the write.
+    #[inline]
     pub(crate) fn edge_at_mut(&mut self, i: usize) -> Option<&mut Edge> {
         self.touch_edge(i);
         self.edges.get_mut(i)
@@ -570,6 +690,7 @@ where
     /// The arena position of edge `(slot, action)` on a path walk: from
     /// `from`'s `parent_k` when `from` is `slot`'s child through it (no
     /// search), else by searching `slot`'s block.
+    #[inline]
     pub(crate) fn path_pos(&self, slot: u32, action: u32, from: u32) -> Option<usize> {
         match self.node(from) {
             Some(n) if n.live && n.parent == slot && n.action == action => {
@@ -585,26 +706,90 @@ where
         self.node(slot).is_some_and(|n| n.evaluated) && self.edge_pos(slot, action).is_some()
     }
 
+    /// Takes the legal row of `J` flags out of its buffer: the root's
+    /// (`child_row` `None`) or staged child row `row`, with the buffer it
+    /// came from, so the caller can write the arena while reading it and
+    /// put it back with [`Self::put_row`] (an O(1) move, no allocation).
+    fn take_row(&mut self, child_row: Option<usize>) -> (Vec<bool>, core::ops::Range<usize>) {
+        let width = idx(self.actions);
+        match child_row {
+            None => (core::mem::take(&mut self.root_legal), 0..width),
+            Some(row) => {
+                let from = row.saturating_mul(width);
+                (
+                    core::mem::take(&mut self.child_masks),
+                    from..from.saturating_add(width),
+                )
+            }
+        }
+    }
+
+    /// Returns a row buffer taken by [`Self::take_row`].
+    fn put_row(&mut self, child_row: Option<usize>, buf: Vec<bool>) {
+        match child_row {
+            None => self.root_legal = buf,
+            Some(_) => self.child_masks = buf,
+        }
+    }
+
+    /// The legal joints in a row: the length of its block.
+    pub(crate) fn row_len(&self, child_row: Option<usize>) -> u32 {
+        let width = idx(self.actions);
+        let row = match child_row {
+            None => self.root_legal.get(..width),
+            Some(row) => {
+                let from = row.saturating_mul(width);
+                self.child_masks.get(from..from.saturating_add(width))
+            }
+        };
+        let n = row.map_or(0, |r| r.iter().filter(|&&legal| legal).count());
+        u32::try_from(n).unwrap_or(0)
+    }
+
     /// Writes `slot`'s block from a legal row of `J` flags (ADR-0106): the
     /// root's (`root_legal`) or a staged child's (`child_masks` row
     /// `row`). The entries are journalled when `journal` is set: a slot
     /// that was free when the call began needs none (`free_pop_fresh`).
     /// The node is left unevaluated.
-    pub(crate) fn set_block(&mut self, slot: u32, child_row: Option<usize>, journal: bool) {
-        let base = self.block_base(slot);
-        let width = idx(self.actions);
-        let mut len = 0usize;
-        for a in 0..self.actions {
-            let legal = match child_row {
-                None => self.root_legal.get(idx(a)).copied(),
-                Some(row) => self
-                    .child_masks
-                    .get(row.saturating_mul(width).saturating_add(idx(a)))
-                    .copied(),
+    ///
+    /// With an edge capacity the block goes at `reserved` (a staged
+    /// child's, allocated by `stage`), or, for a root (`reserved` `None`),
+    /// the node's old block is freed and a new one allocated; a root's
+    /// block always fits, since the tree holds only the root then and the
+    /// arena has at least `J` entries (ADR-0104 decision 5).
+    pub(crate) fn set_block(
+        &mut self,
+        slot: u32,
+        child_row: Option<usize>,
+        journal: bool,
+        reserved: Option<u32>,
+    ) {
+        let mut journal = journal;
+        let base = if self.lists.is_none() {
+            self.block_base(slot)
+        } else {
+            let first = if let Some(first) = reserved {
+                first
+            } else {
+                if let Some(&Node { first, len, .. }) = self.node(slot) {
+                    self.free_block(first, len);
+                }
+                let len = self.row_len(child_row);
+                let got = self.alloc_block(len);
+                debug_assert!(got.is_some(), "a root's block always fits");
+                let (first, fresh) = got.unwrap_or((NONE, false));
+                journal = journal && !fresh;
+                first
             };
-            if legal != Some(true) {
-                continue;
+            if let Some(n) = self.node_mut(slot) {
+                n.first = first;
             }
+            idx(first)
+        };
+        let (buf, range) = self.take_row(child_row);
+        let row = buf.get(range).unwrap_or(&[]);
+        let mut len = 0usize;
+        for (a, _) in (0u32..).zip(row).filter(|&(_, &legal)| legal) {
             let i = base.saturating_add(len);
             if journal {
                 self.touch_edge(i);
@@ -618,6 +803,7 @@ where
             }
             len += 1;
         }
+        self.put_row(child_row, buf);
         if let Some(n) = self.node_mut(slot) {
             n.len = u32::try_from(len).unwrap_or(0);
             n.evaluated = false;
@@ -906,15 +1092,27 @@ where
     /// which retires it.
     pub(crate) fn free_slot(&mut self, slot: u32) {
         // `Node::FREE` has no block (`len` 0): the region's entries are
-        // dead until the slot gets a new one.
-        let Some(n) = self.node_mut(slot) else {
+        // dead until the slot gets a new one. With an edge capacity the
+        // block returns to its free list first.
+        let Some(&Node {
+            first,
+            len,
+            generation,
+            ..
+        }) = self.node(slot)
+        else {
             return;
         };
-        let retired = n.generation == u32::MAX;
-        *n = Node {
-            generation: n.generation.saturating_add(1),
-            ..Node::FREE
-        };
+        if self.lists.is_some() {
+            self.free_block(first, len);
+        }
+        let retired = generation == u32::MAX;
+        if let Some(n) = self.node_mut(slot) {
+            *n = Node {
+                generation: generation.saturating_add(1),
+                ..Node::FREE
+            };
+        }
         if !retired {
             self.free_push(slot);
         }
@@ -1066,7 +1264,7 @@ where
         self.compute_root_legal(record)?;
         let root = self.root;
         if self.node(root).is_some_and(|n| !n.terminal) {
-            self.set_block(root, None, true);
+            self.set_block(root, None, true, None);
         }
         Ok(())
     }
@@ -1121,7 +1319,7 @@ where
         // The block from `root_legal`, which the caller computed for this
         // record before any change (ADR-0106 decision 1).
         if !terminal {
-            self.set_block(slot, None, true);
+            self.set_block(slot, None, true, None);
         }
         self.root = slot;
         Ok(self.handle_of(slot))
@@ -1300,6 +1498,8 @@ where
                 parent,
                 action,
                 agent,
+                first: None,
+                block_fresh: false,
             });
         }
         Ok(())
@@ -1383,8 +1583,23 @@ where
                 got: out.len(),
             });
         }
-        self.stage(requests)?;
+        // With an edge capacity `stage` reserves blocks and may evict, so
+        // outside a call it runs under its own journal: on error the tree
+        // is unchanged (ADR-0107 plan D3).
+        let own = self.lists.is_some() && !self.journal.on();
+        if own {
+            self.begin();
+        }
+        if let Err(e) = self.stage(requests) {
+            if own {
+                self.rollback();
+            }
+            return Err(e);
+        }
         self.commit_staged(out);
+        if own {
+            self.finish();
+        }
         Ok(())
     }
 
@@ -1462,6 +1677,9 @@ where
                 );
             }
         }
+        if self.lists.is_some() {
+            self.plan_blocks()?;
+        }
         Ok(())
     }
 
@@ -1476,6 +1694,9 @@ where
             let Some(p) = self.planned.get(row).copied() else {
                 continue;
             };
+            // `plan_evictions` left a free slot per planned child; without
+            // one a reserved block would leak (unreachable).
+            debug_assert!(!self.free.is_empty(), "a free slot per planned child");
             let Some((slot, fresh)) = self.free_pop_fresh() else {
                 continue;
             };
@@ -1510,12 +1731,18 @@ where
                     len: 0,
                     evaluated: false,
                     parent_k,
+                    first: NONE,
                 };
             }
             // The child's block from its staged legal row, the row its
             // evaluation reads (ADR-0106 decision 1).
             if !terminal {
-                self.set_block(slot, Some(row), !fresh);
+                let journal = if self.lists.is_some() {
+                    !p.block_fresh
+                } else {
+                    !fresh
+                };
+                self.set_block(slot, Some(row), journal, p.first);
             }
             if let Some(e) = self.edge_mut(p.parent, p.action) {
                 e.child = slot;
@@ -1613,6 +1840,16 @@ where
                 out.write_bytes(&e.value.to_bits().to_le_bytes());
                 out.write_bytes(&e.prior.to_bits().to_le_bytes());
             }
+        }
+        // The free lists of an edge capacity (ADR-0104 decision 9 as
+        // amended by ADR-0107): `top`, then each current list walked from
+        // its head. Absent with slot regions, so their hashes are as before.
+        if let Some(l) = self.lists.as_ref() {
+            out.write_bytes(&l.scalars.top.to_le_bytes());
+            self.walk_lists(|len, first| {
+                out.write_bytes(&u32::try_from(len).unwrap_or(NONE).to_le_bytes());
+                out.write_bytes(&first.to_le_bytes());
+            });
         }
         for r in &self.rewards {
             out.write_bytes(&r.to_bits().to_le_bytes());

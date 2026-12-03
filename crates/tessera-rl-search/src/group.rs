@@ -245,15 +245,22 @@ where
         let agents = E::MAX_AGENTS.max(1);
         let row = row_bytes::<E>(actions, obs, agents)?
             .checked_add(u64::try_from(stack.checked_mul(2)?).ok()?)?;
-        let per_node = SearchPool::<E, M>::bytes_per_node_with(u32::try_from(actions).ok()?, stack);
+        let joints = u32::try_from(actions).ok()?;
         let mut bytes = 0u64;
         let mut rows = 0usize;
         for (options, puct) in shapes {
             let cap = u64::from(options.capacity.get());
             let batch = options.batch.get().max(puct.batch_size).max(1);
-            let slot = per_node
-                .checked_add(CAPACITY_EXTRA)?
+            // The pool's own charge (edge capacity included, ADR-0107).
+            let nodes = SearchPool::<E, M>::bytes_with_edges(
+                options.capacity.get(),
+                joints,
+                options.edge_capacity,
+                stack,
+            );
+            let slot = CAPACITY_EXTRA
                 .checked_mul(cap)?
+                .checked_add(nodes)?
                 .checked_add(row.checked_mul(u64::from(batch))?)?
                 .checked_add(FIXED_PER_TREE)?;
             let slot = if matches!(puct.root, RootSelection::Gumbel(_)) {
@@ -325,10 +332,11 @@ where
             .iter()
             .map(|m| {
                 let pool = m.pool();
-                let options = SearchOptions::new(
+                let mut options = SearchOptions::new(
                     NonZeroU32::new(pool.capacity()).unwrap_or(NonZeroU32::MIN),
                     NonZeroU32::new(pool.batch()).unwrap_or(NonZeroU32::MIN),
                 );
+                options.edge_capacity = pool.edge_capacity();
                 (options, *m.config())
             })
             .collect();

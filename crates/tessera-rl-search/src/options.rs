@@ -38,6 +38,13 @@ pub struct SearchOptions {
     /// a pool is refused (`SearchError::SearcherRequired`). Ignored by a
     /// pool without heuristic slots.
     pub searcher: Option<usize>,
+    /// Entries of the edge arena (ADR-0104 decision 5, ADR-0107). `None`
+    /// gives every node slot a region of `J` entries, so edges never
+    /// cause an eviction. `Some(n)` runs the block allocator on an arena
+    /// of `n` entries, `J <= n <= u32::MAX - 1`: a node's block holds only
+    /// its legal joints, and a block that does not fit evicts under
+    /// [`Eviction::Oldest`] or fails with `SearchError::EdgesExhausted`.
+    pub edge_capacity: Option<NonZeroU32>,
 }
 
 impl SearchOptions {
@@ -51,6 +58,16 @@ impl SearchOptions {
             eviction: Eviction::Strict,
             budget_bytes: DEFAULT_BUDGET,
             searcher: None,
+            edge_capacity: None,
+        }
+    }
+
+    /// These options with an edge arena of `edge_capacity` entries.
+    #[must_use]
+    pub const fn with_edge_capacity(self, edge_capacity: NonZeroU32) -> Self {
+        Self {
+            edge_capacity: Some(edge_capacity),
+            ..self
         }
     }
 }

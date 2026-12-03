@@ -313,6 +313,9 @@ pub(crate) struct SearchArgs {
     pub(crate) capacity: u32,
     pub(crate) batch: u32,
     pub(crate) eviction: Eviction,
+    /// The edge arena's entries (ADR-0104, ADR-0107); `None` keeps a
+    /// region of every joint per node.
+    pub(crate) edge_capacity: Option<u32>,
     /// The PUCT options; its `root` is set from the two fields below by
     /// [`Self::config`].
     pub(crate) puct: PuctConfig,
@@ -330,6 +333,7 @@ impl SearchArgs {
             capacity: 4_096,
             batch: 8,
             eviction: Eviction::Strict,
+            edge_capacity: None,
             puct: PuctConfig::default(),
             gumbel_root: false,
             gumbel: GumbelConfig::default(),
@@ -359,6 +363,21 @@ fn nonzero(v: u32, what: &str) -> Result<NonZeroU32, BindError> {
     NonZeroU32::new(v).ok_or_else(|| BindError::Argument(format!("{what} must be at least 1")))
 }
 
+/// The pool options of `args`: capacity, batch, eviction and edge
+/// capacity.
+fn search_options(args: &SearchArgs) -> Result<SearchOptions, BindError> {
+    let mut options = SearchOptions::new(
+        nonzero(args.capacity, "capacity")?,
+        nonzero(args.batch, "batch")?,
+    );
+    options.eviction = args.eviction;
+    options.edge_capacity = args
+        .edge_capacity
+        .map(|e| nonzero(e, "edge_capacity"))
+        .transpose()?;
+    Ok(options)
+}
+
 /// A Connect Four tree and its root importer.
 type Connect4Tree = (Mcts<Connect4, Masked>, EnvPool<Connect4, Masked>);
 
@@ -380,11 +399,7 @@ fn connect4_importer(
 /// A Connect Four tree rooted at a fresh game, and its root importer.
 fn connect4_tree(args: &SearchArgs) -> Result<Connect4Tree, BindError> {
     let (importer, root) = connect4_importer(args.seed)?;
-    let mut options = SearchOptions::new(
-        nonzero(args.capacity, "capacity")?,
-        nonzero(args.batch, "batch")?,
-    );
-    options.eviction = args.eviction;
+    let options = search_options(args)?;
     let pool = SearchPool::new(Connect4Config {}, options, &root, EnvPool::with_masks)?;
     let mcts = Mcts::new(pool, args.config())?;
     Ok((mcts, importer))
@@ -414,11 +429,7 @@ pub(crate) fn gather(args: &SearchArgs) -> Result<Box<dyn SearchOps>, BindError>
     let mut importer = EnvPool::<Gather, NoMasks>::new(GatherConfig::default(), pool_options)?;
     importer.reset_all(Reseed::Keep)?;
     let root = importer.snapshot(0)?;
-    let mut options = SearchOptions::new(
-        nonzero(args.capacity, "capacity")?,
-        nonzero(args.batch, "batch")?,
-    );
-    options.eviction = args.eviction;
+    let options = search_options(args)?;
     let pool = SearchPool::new(GatherConfig::default(), options, &root, EnvPool::new)?;
     let mcts = Mcts::new(pool, args.config())?;
     Ok(Box::new(Searcher {
@@ -665,12 +676,7 @@ pub(crate) fn connect4_group(slots: &[SearchArgs]) -> Result<Box<dyn GroupOps>, 
     // tree is allocated (ADR-0045 section 1).
     let shapes = slots
         .iter()
-        .map(|a| {
-            let mut o =
-                SearchOptions::new(nonzero(a.capacity, "capacity")?, nonzero(a.batch, "batch")?);
-            o.eviction = a.eviction;
-            Ok((o, a.config()))
-        })
+        .map(|a| Ok((search_options(a)?, a.config())))
         .collect::<Result<Vec<_>, BindError>>()?;
     let bound = SearchGroup::<Connect4, Masked>::bound_bytes(&Connect4Config {}, &shapes);
     match bound {
