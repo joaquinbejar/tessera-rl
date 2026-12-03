@@ -296,8 +296,10 @@ pub(crate) enum RootPath {
 
 /// `replace_root` walks when the used slots (live plus retired, an upper
 /// bound on the live nodes) times this ratio stay below the capacity, and
-/// scans otherwise. Measured by the #872 p2 probe.
-pub(crate) const WALK_RATIO: u64 = 8;
+/// scans otherwise. Measured by the #872 p2 probe: the walk wins at 16x
+/// the tree on trees of 257 and 16 385 nodes, while at 8x it lost on the
+/// larger tree.
+pub(crate) const WALK_RATIO: u64 = 16;
 
 /// The path for a pool of `capacity` slots with `free` of them free. Wide
 /// arithmetic: no overflow near `u32::MAX`.
@@ -1273,7 +1275,7 @@ where
 
     /// Replaces the whole tree by a new root.
     ///
-    /// Cost: when fewer than an eighth of the slots are in use, a walk of the
+    /// Cost: when fewer than a sixteenth of the slots are in use, a walk of the
     /// tree (`O(live log live)`); otherwise a scan of every slot
     /// (`O(capacity)`). Both free the same slots in the same order (#872).
     ///

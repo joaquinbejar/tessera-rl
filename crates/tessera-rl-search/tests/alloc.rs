@@ -119,7 +119,7 @@ fn test_search_mcts_run_with_eviction_and_noise_does_not_allocate() {
 }
 
 /// `set_root` on a grown tree allocates nothing along either of its
-/// paths (#872): the walk (a tree under an eighth of the slots) and the
+/// paths (#872): the walk (a tree under a sixteenth of the slots) and the
 /// scan (a full pool).
 fn test_search_set_root_walk_and_scan_do_not_allocate() {
     let mut p = EnvPool::<Connect4, Masked>::with_masks(
@@ -145,7 +145,7 @@ fn test_search_set_root_walk_and_scan_do_not_allocate() {
             m.run(&mut Uniform).unwrap();
             let live = u32::try_from(m.pool().live_nodes()).unwrap();
             assert!(live > 1, "the tree grew");
-            assert_eq!(live.checked_mul(8).unwrap() < capacity, walk, "{capacity}");
+            assert_eq!(live.checked_mul(16).unwrap() < capacity, walk, "{capacity}");
             let n = allocations(|| {
                 m.pool_mut().set_root(&root).unwrap();
             });
