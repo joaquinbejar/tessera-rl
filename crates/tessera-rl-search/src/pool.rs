@@ -296,18 +296,20 @@ fn idx(v: u32) -> usize {
     usize::try_from(v).unwrap_or(usize::MAX)
 }
 
-/// Whether `set_block` writes a block as two slice fills (#872): slot
+/// Whether `set_block` writes a block without per-entry journal checks (#872): slot
 /// regions (no edge capacity), no entry the journal must save (the
 /// journal is off, or the slot was free when the call began), and a row
-/// with every joint legal. Otherwise the per-entry write runs.
+/// with every joint legal. Otherwise the per-entry write runs. The row is
+/// read only when the two other conditions hold, so an edge capacity or a
+/// journalled slot pays no scan.
 #[must_use]
 #[inline]
-pub(crate) const fn block_fast_path(
+pub(crate) fn block_fast_path(
     slot_regions: bool,
     must_journal: bool,
-    full_row: bool,
+    full_row: impl FnOnce() -> bool,
 ) -> bool {
-    slot_regions && !must_journal && full_row
+    slot_regions && !must_journal && full_row()
 }
 
 /// How `replace_root` finds the slots it frees (#872).
@@ -813,15 +815,9 @@ where
 
     /// The legal joints in a row: the length of its block.
     pub(crate) fn row_len(&self, child_row: Option<usize>) -> u32 {
-        let width = idx(self.actions);
-        let row = match child_row {
-            None => self.root_legal.get(..width),
-            Some(row) => {
-                let from = row.saturating_mul(width);
-                self.child_masks.get(from..from.saturating_add(width))
-            }
-        };
-        let n = row.map_or(0, |r| r.iter().filter(|&&legal| legal).count());
+        let n = self
+            .legal_row(child_row)
+            .map_or(0, |r| r.iter().filter(|&&legal| legal).count());
         u32::try_from(n).unwrap_or(0)
     }
 
@@ -866,12 +862,11 @@ where
             idx(first)
         };
         // A full row with slot regions and no entry to journal: the same
-        // block written as two slice fills (#872).
-        let fast = block_fast_path(
-            self.lists.is_none(),
-            journal && self.journal.on(),
-            self.row_is_full(child_row),
-        );
+        // block written as one fill of empty edges and one pass over the
+        // actions (#872).
+        let fast = block_fast_path(self.lists.is_none(), journal && self.journal.on(), || {
+            self.row_is_full(child_row)
+        });
         if fast && self.write_block_full(base) {
             self.finish_block(slot, self.actions);
             return;
@@ -883,16 +878,22 @@ where
     /// every one of the `J` joints.
     #[must_use]
     pub(crate) fn row_is_full(&self, child_row: Option<usize>) -> bool {
+        self.legal_row(child_row)
+            .is_some_and(|r| r.iter().all(|&legal| legal))
+    }
+
+    /// A legal row of `J` flags: the root's (`child_row` `None`) or staged
+    /// child row `row`; `None` outside its buffer. The one slicing that
+    /// [`Self::row_len`] and [`Self::row_is_full`] share (#872).
+    fn legal_row(&self, child_row: Option<usize>) -> Option<&[bool]> {
         let width = idx(self.actions);
-        let row = match child_row {
+        match child_row {
             None => self.root_legal.get(..width),
             Some(row) => {
                 let from = row.saturating_mul(width);
-                from.checked_add(width)
-                    .and_then(|to| self.child_masks.get(from..to))
+                self.child_masks.get(from..from.saturating_add(width))
             }
-        };
-        row.is_some_and(|r| r.iter().all(|&legal| legal))
+        }
     }
 
     /// The full block at `base`: every edge empty and the actions `0..J`
@@ -900,6 +901,7 @@ where
     /// (#872). No journal entries: callers check that none is needed.
     /// Returns false, writing nothing, when the range is outside the arena
     /// (unreachable).
+    #[must_use]
     pub(crate) fn write_block_full(&mut self, base: usize) -> bool {
         let Some(end) = base.checked_add(idx(self.actions)) else {
             return false;

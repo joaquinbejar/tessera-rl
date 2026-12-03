@@ -84,10 +84,14 @@ fn test_block_fast_path_condition_only_slot_regions_full_and_unjournalled_true()
     for regions in [false, true] {
         for journal in [false, true] {
             for full in [false, true] {
-                assert_eq!(
-                    block_fast_path(regions, journal, full),
-                    regions && !journal && full
-                );
+                let reads = core::cell::Cell::new(0u32);
+                let got = block_fast_path(regions, journal, || {
+                    reads.set(reads.get() + 1);
+                    full
+                });
+                assert_eq!(got, regions && !journal && full);
+                // The row is read only when the cheap conditions hold.
+                assert_eq!(reads.get(), u32::from(regions && !journal));
             }
         }
     }
@@ -109,7 +113,7 @@ fn test_set_block_full_row_fast_and_entry_paths_same_state() {
     assert_eq!(reference, state(&b));
     for (row, &slot) in slots_a.iter().enumerate() {
         assert!(a.row_is_full(Some(row)));
-        assert!(block_fast_path(a.lists.is_none(), a.journal.on(), true));
+        assert!(block_fast_path(a.lists.is_none(), a.journal.on(), || true));
         poison(&mut a, slot);
         poison(&mut b, slot);
         a.set_block(slot, Some(row), false, None);
@@ -138,11 +142,7 @@ fn test_set_block_partial_row_takes_entry_path_unchanged() {
     let slots = expand_root(&mut s, &legal);
     for (row, &slot) in slots.iter().enumerate() {
         assert!(!s.row_is_full(Some(row)));
-        assert!(!block_fast_path(
-            s.lists.is_none(),
-            false,
-            s.row_is_full(Some(row))
-        ));
+        assert!(!block_fast_path(s.lists.is_none(), false, || s.row_is_full(Some(row))));
         let base = s.block_base(slot);
         let n = s.nodes[usize::try_from(slot).unwrap()];
         assert_eq!((n.len, n.evaluated), (6, false));
@@ -151,6 +151,9 @@ fn test_set_block_partial_row_takes_entry_path_unchanged() {
         let before = state(&s);
         poison(&mut s, slot);
         s.set_block(slot, Some(row), false, None);
+        // A six-entry block leaves the region's seventh entry alone.
+        assert_eq!(s.edge_actions[base + 6], 99);
+        assert_eq!(s.edges[base + 6].child, 123);
         let after = state(&s);
         assert_eq!(after.2, before.2);
         assert_eq!(after.1[base..base + 6], before.1[base..base + 6]);
@@ -174,11 +177,121 @@ fn test_set_block_journal_on_not_fresh_rolls_back_to_pre_call_state() {
     s.begin();
     assert!(s.journal.on());
     assert!(s.row_is_full(Some(1)));
-    assert!(!block_fast_path(s.lists.is_none(), s.journal.on(), true));
+    assert!(!block_fast_path(s.lists.is_none(), s.journal.on(), || true));
     s.set_block(slot, Some(1), true, None);
     assert_eq!(s.edges[base + 3], Edge::EMPTY);
     assert!(!s.nodes[usize::try_from(slot).unwrap()].evaluated);
     assert!(!s.journal.edges.is_empty());
     s.rollback();
     assert_eq!(state(&s), before);
+}
+
+/// (d) The in-call fast path: the journal is on and `commit_staged`
+/// passes `journal == false` for slots free when the call began. The
+/// children's blocks must add no edge or action journal entries, and a
+/// rollback must restore the tree as it was before the call.
+#[test]
+fn test_set_block_journal_on_fresh_slots_no_entries_and_rolls_back() {
+    let mut s = pool("");
+    let root = s.resolve(s.root()).unwrap();
+    let before_nodes = s.nodes.clone();
+    let before_free = s.free.clone();
+    let before_hash = s.tree_hash();
+    let root_base = s.block_base(root);
+    let before_root_edges = s.edges[root_base..root_base + 7].to_vec();
+    s.begin();
+    assert!(s.journal.on());
+    let all: Vec<u32> = (0..7).collect();
+    let slots = expand_root(&mut s, &all);
+    for (row, &slot) in slots.iter().enumerate() {
+        assert!(s.row_is_full(Some(row)));
+        // The slot came from the call's starting free list, so the caller
+        // passes `journal == false` and the fast path runs although the
+        // journal is on.
+        let caller_journal = false;
+        let must_journal = caller_journal && s.journal.on();
+        assert!(block_fast_path(s.lists.is_none(), must_journal, || true));
+        let base = s.block_base(slot);
+        let block = base..base + 7;
+        assert!(s.journal.edges.iter().all(|&(i, _)| !block.contains(&i)));
+        assert!(s.journal.actions.iter().all(|&(i, _)| !block.contains(&i)));
+        assert_eq!(&s.edge_actions[block.clone()], &[0, 1, 2, 3, 4, 5, 6]);
+        assert!(s.edges[block].iter().all(|e| *e == Edge::EMPTY));
+        let n = s.nodes[usize::try_from(slot).unwrap()];
+        assert_eq!((n.len, n.evaluated, n.live), (7, false, true));
+    }
+    s.rollback();
+    assert_eq!(s.nodes, before_nodes);
+    assert_eq!(s.free, before_free);
+    assert_eq!(s.tree_hash(), before_hash);
+    assert_eq!(&s.edges[root_base..root_base + 7], &before_root_edges[..]);
+}
+
+/// (e) The root's block (`child_row` `None`, as `set_root` and the
+/// constructors write it): with the journal off and a full root row the
+/// fast path runs; it must equal the per-entry write and leave both
+/// legal-row buffers unchanged.
+#[test]
+fn test_set_block_root_row_fast_path_same_state_and_rows_unchanged() {
+    let mut a = pool("");
+    let mut b = pool("");
+    let root = a.resolve(a.root()).unwrap();
+    assert_eq!(root, b.resolve(b.root()).unwrap());
+    let reference = state(&a);
+    let (root_legal, child_masks) = (a.root_legal.clone(), a.child_masks.clone());
+    assert!(a.row_is_full(None));
+    let caller_journal = true;
+    let must_journal = caller_journal && a.journal.on();
+    assert!(block_fast_path(a.lists.is_none(), must_journal, || true));
+    poison(&mut a, root);
+    poison(&mut b, root);
+    a.set_block(root, None, true, None);
+    let base = b.block_base(root);
+    b.write_block_entries(root, base, None, true);
+    assert_eq!(state(&a), state(&b));
+    assert_eq!(state(&a), reference);
+    assert_eq!(a.root_legal, root_legal);
+    assert_eq!(a.child_masks, child_masks);
+    assert_eq!(b.root_legal, root_legal);
+    assert_eq!(b.child_masks, child_masks);
+    // Through the public API: a new root gets the same full block.
+    a.set_root(&record("")).unwrap();
+    let r = a.resolve(a.root()).unwrap();
+    let base = a.block_base(r);
+    assert_eq!(&a.edge_actions[base..base + 7], &[0, 1, 2, 3, 4, 5, 6]);
+    assert!(a.edges[base..base + 7].iter().all(|e| *e == Edge::EMPTY));
+    let n = a.nodes[usize::try_from(r).unwrap()];
+    assert_eq!((n.len, n.evaluated), (7, false));
+    assert_eq!(a.root_legal, root_legal);
+}
+
+/// (f) The commit's case: journal on, a slot popped fresh in the call,
+/// `set_block(slot, Some(row), false, None)` with a full row. The block
+/// equals the per-entry block, the journal gains no edge or action entry,
+/// and a rollback gives the pre-call tree hash.
+#[test]
+fn test_set_block_fresh_slot_in_call_matches_entry_path_and_rolls_back() {
+    let mut a = pool("");
+    let mut b = pool("");
+    let hash = a.tree_hash();
+    let free = a.free.clone();
+    a.begin();
+    b.begin();
+    let (slot, fresh) = a.free_pop_fresh().unwrap();
+    assert_eq!(b.free_pop_fresh().unwrap(), (slot, fresh));
+    assert!(fresh);
+    assert!(a.row_is_full(Some(0)));
+    let (edges, actions) = (a.journal.edges.len(), a.journal.actions.len());
+    a.set_block(slot, Some(0), false, None);
+    let base = b.block_base(slot);
+    b.write_block_entries(slot, base, Some(0), false);
+    assert_eq!(state(&a), state(&b));
+    assert_eq!(&a.edge_actions[base..base + 7], &[0, 1, 2, 3, 4, 5, 6]);
+    assert_eq!(
+        (a.journal.edges.len(), a.journal.actions.len()),
+        (edges, actions)
+    );
+    a.rollback();
+    assert_eq!(a.tree_hash(), hash);
+    assert_eq!(a.free, free);
 }
