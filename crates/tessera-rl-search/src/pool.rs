@@ -20,6 +20,7 @@ use tessera_rl_engine::{
 };
 use tessera_rl_num::identity::Seed;
 
+use crate::block_cursor::BlockCursor;
 use crate::error::SearchError;
 use crate::handle::{EdgeStats, NodeHandle};
 use crate::options::{Eviction, SearchOptions};
@@ -715,13 +716,34 @@ where
     /// The arena entry of edge `(slot, action)`, if the action is in the
     /// node's block.
     #[inline]
+    ///
+    /// A block that holds every joint (`len == J`) holds `0..J`, so its
+    /// entry is `base + action` with no search (#849); any other block is
+    /// searched (its actions are ascending, ADR-0106).
     pub(crate) fn edge_pos(&self, slot: u32, action: u32) -> Option<usize> {
         let r = self.block_range(slot);
+        if r.len() == idx(self.actions) {
+            let i = r.start.checked_add(idx(action)).filter(|&i| i < r.end)?;
+            debug_assert_eq!(
+                self.edge_actions.get(i),
+                Some(&action),
+                "a full block holds every joint in order"
+            );
+            return Some(i);
+        }
         let actions = self.edge_actions.get(r.clone())?;
         actions
             .binary_search(&action)
             .ok()
             .map(|k| r.start.saturating_add(k))
+    }
+
+    /// A lookup by action over `slot`'s block, cheap for ascending queries
+    /// (the root loops, #849).
+    #[inline]
+    pub(crate) fn cursor(&self, slot: u32) -> BlockCursor<'_> {
+        let (actions, edges) = self.block(slot);
+        BlockCursor::new(actions, edges)
     }
 
     #[inline]
@@ -1780,8 +1802,15 @@ where
                 dst.copy_from_slice(src);
             }
             let terminal = self.child_terminal.get(row).copied().unwrap_or(false);
-            let parent_k = self
-                .edge_pos(p.parent, p.action)
+            // The parent edge's arena entry, found once: for `parent_k` and
+            // for the child write below (#849). Committing a child changes
+            // no other node's block, so the entry stays valid.
+            let pos = self.edge_pos(p.parent, p.action);
+            debug_assert!(
+                pos.is_some(),
+                "a staged child's action is in its parent's block"
+            );
+            let parent_k = pos
                 .and_then(|i| i.checked_sub(self.block_base(p.parent)))
                 .and_then(|k| u32::try_from(k).ok())
                 .unwrap_or(0);
@@ -1813,7 +1842,7 @@ where
                 };
                 self.set_block(slot, Some(row), journal, p.first);
             }
-            if let Some(e) = self.edge_mut(p.parent, p.action) {
+            if let Some(e) = pos.and_then(|i| self.edge_at_mut(i)) {
                 e.child = slot;
             }
             if let Some(h) = out.get_mut(row) {

@@ -23,6 +23,7 @@ use tessera_rl_num::identity::{RngIdentity, StreamId};
 use tessera_rl_num::math;
 use tessera_rl_num::rng::{RngAuthority, StepRng};
 
+use crate::block_cursor::BlockCursor;
 use crate::error::SearchError;
 use crate::evaluator::{Evaluator, LeafBatch, validate_leaf};
 use crate::gumbel::{Gumbel, RootEdge, RootSelection};
@@ -174,17 +175,10 @@ fn count(n: u32) -> f64 {
     f64::from(n)
 }
 
-/// The root edge statistics of action index `a`.
-fn root_edge<E, M>(pool: &SearchPool<E, M>, a: usize) -> RootEdge
-where
-    E: Environment<
-            Config: Sync,
-            State: Send,
-            Header: Send + RecordLayout<Adaptive: AdaptiveValues<E::Config>>,
-        >,
-    M: MaskProvider<E>,
-{
-    let e = u32::try_from(a).ok().and_then(|a| pool.edge(pool.root, a));
+/// The root edge statistics of action index `a`, read through a cursor
+/// over the root's block (the Gumbel loads ask `0..J` in order, #849).
+fn root_edge(root: &BlockCursor<'_>, a: usize) -> RootEdge {
+    let e = u32::try_from(a).ok().and_then(|a| root.get(a));
     e.map_or(
         RootEdge {
             visits: 0,
@@ -349,9 +343,9 @@ where
 
     /// The visit count of every root action.
     pub fn root_visits(&self, out: &mut [u32]) {
-        let root = self.pool.root;
+        let root = self.pool.cursor(self.pool.root);
         for (a, o) in (0u32..).zip(out.iter_mut()) {
-            *o = self.pool.edge(root, a).map_or(0, |e| e.visits);
+            *o = root.get(a).map_or(0, |e| e.visits);
         }
     }
 
@@ -571,10 +565,10 @@ where
     pub(crate) fn advance_phase(&mut self) -> Result<(), SearchError> {
         let v_root = self.root_value();
         let norm = self.norm();
-        let pool = &self.pool;
+        let root = self.pool.cursor(self.pool.root);
         self.gumbel.as_mut().map_or(Ok(()), |g| {
             g.norm = norm;
-            g.advance(|a| root_edge(pool, a), v_root)
+            g.advance(|a| root_edge(&root, a), v_root)
         })
     }
 
@@ -587,10 +581,10 @@ where
     pub(crate) fn finish_root(&mut self) -> Result<(), SearchError> {
         let v_root = self.root_value();
         let norm = self.norm();
-        let pool = &self.pool;
+        let root = self.pool.cursor(self.pool.root);
         self.gumbel.as_mut().map_or(Ok(()), |g| {
             g.norm = norm;
-            g.finish(|a| root_edge(pool, a), v_root)
+            g.finish(|a| root_edge(&root, a), v_root)
         })
     }
 
@@ -695,35 +689,34 @@ where
     /// The root priors of this call: the tree's, with noise mixed in over
     /// the legal actions when configured.
     fn prepare_root_priors(&mut self, rng: &mut StepRng) {
+        // One pass over the root's block per loop (#849); `legal` is the
+        // pool's `is_legal`: an evaluated root and the action in its block.
         let root = self.pool.root;
+        let evaluated = self.pool.node(root).is_some_and(|n| n.evaluated());
+        let block = self.pool.cursor(root);
         for (a, p) in (0u32..).zip(self.root_priors.iter_mut()) {
-            *p = self.pool.edge(root, a).map_or(0.0, |e| e.prior);
+            *p = block.get(a).map_or(0.0, |e| e.prior);
         }
         if let Some(g) = self.gumbel.as_mut() {
-            let pool = &self.pool;
             g.begin(rng, |a| {
                 u32::try_from(a)
                     .ok()
-                    .and_then(|a| {
-                        pool.edge(root, a)
-                            .map(|e| (e.prior, pool.is_legal(root, a)))
-                    })
-                    .unwrap_or((0.0, false))
+                    .and_then(|a| block.get(a))
+                    .map_or((0.0, false), |e| (e.prior, evaluated))
             });
         }
         let Some(noise) = self.cfg.noise else {
             return;
         };
-        let legal = (0..self.pool.actions)
-            .filter(|&a| self.pool.is_legal(root, a))
-            .count();
+        let legal_at = |a: u32| evaluated && block.get(a).is_some();
+        let legal = (0..self.pool.actions).filter(|&a| legal_at(a)).count();
         let Some(sample) = self.noise.get_mut(..legal) else {
             return;
         };
         dirichlet(noise.alpha, rng, sample);
         let mut k = 0;
         for a in 0..self.pool.actions {
-            if !self.pool.is_legal(root, a) {
+            if !legal_at(a) {
                 continue;
             }
             let eta = self.noise.get(k).copied().unwrap_or(0.0);
@@ -1333,8 +1326,10 @@ where
                 .and_then(|k| g.winner(k))
                 .ok_or(config_error("select_action", "run a search first"));
         }
-        let root = self.pool.root;
-        let visits = |a: u32| self.pool.edge(root, a).map_or(0, |e| e.visits);
+        // Every loop below asks the actions in order: one pass over the
+        // root's block each (#849).
+        let root = self.pool.cursor(self.pool.root);
+        let visits = |a: u32| root.get(a).map_or(0, |e| e.visits);
         if temperature == 0.0 {
             let mut best: Option<(u32, u32)> = None;
             for a in 0..self.pool.actions {
