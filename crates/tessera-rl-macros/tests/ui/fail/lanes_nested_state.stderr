@@ -20,6 +20,8 @@ help: the trait `LaneField` is not implemented for `Inner`
 note: required by a bound in `tessera_rl_core::EnvState::Fields`
   --> $WORKSPACE/crates/tessera-rl-core/src/env.rs
    |
+   | pub trait EnvState: Canonical + StateInit + Copy + Send + Sync + 'static {
+...
    |     type Fields: crate::lane_field::LaneTuple;
    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `EnvState::Fields`
    = note: this error originates in the derive macro `EnvState` (in Nightly builds, run with -Z macro-backtrace for more info)

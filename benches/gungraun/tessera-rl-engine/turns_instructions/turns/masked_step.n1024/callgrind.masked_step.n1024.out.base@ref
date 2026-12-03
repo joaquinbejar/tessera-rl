@@ -1,8 +1,8 @@
 # callgrind format
 version: 1
 creator: callgrind-3.24.0
-pid: 5969
-cmd:  /__w/tessera-rl/tessera-rl/target/bench-gate/deps/turns_instructions-13b5ff2097533add --gungraun-run d:d:000000 00000 00000 00000
+pid: 5950
+cmd:  /__w/tessera-rl/tessera-rl/target/bench-gate/build/tessera-rl-engine/45937fdbef3911bf/out/turns_instructions-45937fdbef3911bf --gungraun-run d:d:000000 00000 00000 00000
 part: 1
 thread: 1
 
@@ -11,35 +11,220 @@ desc: I1 cache: 32768 B, 64 B, 8-way associative
 desc: D1 cache: 32768 B, 64 B, 8-way associative
 desc: LL cache: 8388608 B, 64 B, 16-way associative
 
-desc: Timerange: Basic block 0 - 653190
+desc: Timerange: Basic block 0 - 653188
 desc: Trigger: Program termination
 
 positions: line
 events: Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw
-summary: 1946787 400327 335580 219 5549 1533 199 3 1
+summary: 1946787 400327 335580 208 5543 1524 200 3
 
 
-ob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/turns_instructions-13b5ff2097533add
+ob=/__w/tessera-rl/tessera-rl/target/bench-gate/build/tessera-rl-engine/45937fdbef3911bf/out/turns_instructions-45937fdbef3911bf
 fl=???
+fn=tessera_rl_engine::pool::first_illegal_flat
+0 73728 14336 6144 3 225 0 3
+
+fn=std::rt::lang_start_internal
+cfn=std::rt::lang_start::<()>::{closure#0}
+calls=1 0 
+0 1946787 400327 335580 208 5543 1524 200 3
+
+fn=<tessera_rl_engine::outputs::Outputs>::view_all
+0 118 9 82 0 6 11
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=2 211 
+0 85 23 21 0 6 6
+0 40 18 19 0 5 1
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=2 211 
+0 73 19 17 0 0 4
+0 4 0 1
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=2 211 
+0 73 19 17 0 0 3
+0 73 30 40 0 0 7
+
+fn=<tessera_rl_num::fp::FpGuard>::enter
+0 26 6 6
+
+fn=<tessera_rl_engine::pool::EnvPool<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>>::finish_privileged
+0 16 7 6 0 1 2
+
+fn=tessera_rl_engine::pool::observe_rows::<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked, false>
+0 232448 37888 103424 3 0 10
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
+cfn=__memset_sse2_unaligned_erms
+calls=4096 199 
+0 34816 2048 4096
+0 53248 12288 28672 0 0 1
+cfn=<tessera_rl_num::draw::Draws>::refill
+calls=4096 0 
+0 405504 34816 32768 0 0 1
+0 98304 32768 8192 1 1 222
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
+cfn=__memset_sse2_unaligned_erms
+calls=4096 199 
+0 34816 2048 4096
+0 26624 9216 3072 1
+
 fn=(below main)
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./csu/../csu/libc-start.c
 cfn=__libc_start_main@@GLIBC_2.34
 calls=1 242 
-0 1946787 400327 335580 219 5549 1533 199 3 1
+0 1946787 400327 335580 208 5543 1524 200 3
 
-fn=std::rt::lang_start_internal
-cfn=std::rt::lang_start::<()>::{closure#0}
+fn=turns_instructions::masked_step::__gungraun_wrapper_mod::masked_step
+0 11 1 6 2 0 0 2
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=1 211 
+0 409 131 129 0 0 29
+0 23 10 10 3 0 0 3
+cfn=<tessera_rl_num::fp::FpGuard>::enter
 calls=1 0 
-0 1946787 400327 335580 219 5549 1533 199 3 1
+0 13 3 3
+0 6 0 2
+cfn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>>::guarded<(), <tessera_rl_engine::pool::EnvPool<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>>::step::{closure#0}>::{closure#0}>::{closure#0}>
+calls=1 0 
+0 1945872 400031 335288 198 5511 1461 190 3
+0 3 1 2 1 0 1 1
+cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
+calls=1 0 
+0 12 4 3
+0 21 9 5 4 3 1 4
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=1 211 
+0 407 131 129 0 28 32
+0 10 6 3 0 1
 
-fn=turns_instructions::masked_step::__run_n1024
-cfn=turns_instructions::masked_step::__gungraun_wrapper_id_mod_n1024::n1024
+fn=tessera_rl_engine::pool::step_view
+0 11 1 6 1 1 0 1
+cfn=<tessera_rl_engine::outputs::Outputs>::view_all
 calls=1 0 
-0 1946787 400327 335580 219 5549 1533 199 3 1
+0 466 118 197 0 17 32
+0 38 12 13 4 2 0 4
+
+fn=tessera_rl_engine::pool::step_chunk_at::<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>
+0 16 3 8 2 1 1 2
+cfn=tessera_rl_engine::pool::clear_chunk
+calls=1 0 
+0 42646 82 41748 0 4 833
+0 134177 43018 40973 16 1035 7 16
+cfn=<tessera_rl_num::draw::Draws>::refill
+calls=1024 0 
+0 202752 17408 16384 3
+0 90112 24576 13312 7 259 32 7
+cfn=tessera_rl_engine::pool::first_illegal_flat
+calls=1024 0 
+0 36864 7168 3072 3 161 0 3
+0 78848 19456 6144 7 257 128 7 1
+cfn=tessera_rl_engine::pool::first_illegal_flat
+calls=1024 0 
+0 36864 7168 3072 0 64
+0 126976 48128 9216 15 1 1 15 1
+cfn=tessera_rl_engine::pool::observe_rows::<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked, false>
+calls=1024 0 
+0 885760 131072 184320 5 1 234
+0 6152 3079 0 1 2 0 1
+
+fn=std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
+cfn=turns_instructions::main
+calls=1 0 
+0 1946787 400327 335580 208 5543 1524 200 3
+
+fn=turns_instructions::turns::__run
+cfn=turns_instructions::masked_step::__run_n1024
+calls=1 0 
+0 1946787 400327 335580 208 5543 1524 200 3
+
+fn=tessera_rl_engine::validate::check_and_copy_actions::<tessera_rl_core::header::RecordHeader<2, tessera_rl_core::header::NoAdaptive>>
+0 175207 55325 9258 24 2149 4 24 1
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=1024 211 
+0 12288 3072 2048 0 129 128
+0 13312 6144 1024 1 0 0 1
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=1024 211 
+0 10240 1024
+0 25600 10240 1024 5 256 0 5
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=1024 211 
+0 12288 3072 2048
+0 20480 9216 1024 1 0 0 1
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=1024 211 
+0 10240 1024
+0 10251 4104 1 6 0 1 6
+
+fn=std::rt::lang_start::<()>::{closure#0}
+cfn=std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
+calls=1 0 
+0 1946787 400327 335580 208 5543 1524 200 3
 
 fn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
 0 24 8 6
+
+fn=<tessera_rl_num::draw::Draws>::refill
+0 608256 52224 49152 3 0 1
+
+fn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>>::guarded<(), <tessera_rl_engine::pool::EnvPool<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>>::step::{closure#0}>::{closure#0}>::{closure#0}>
+0 36 11 17 5 0 5 5
+cfn=tessera_rl_engine::validate::check_and_copy_actions::<tessera_rl_core::header::RecordHeader<2, tessera_rl_core::header::NoAdaptive>>
+calls=1 0 
+0 289906 93221 16427 37 2534 133 37 1
+0 7 1 1 1 0 0 1
+cfn=<tessera_rl_engine::pool::EnvPool<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>>::finish_privileged
+calls=1 0 
+0 16 7 6 0 1 2
+0 106 37 32 16 12 5 16
+cfn=tessera_rl_engine::pool::step_view
+calls=1 0 
+0 515 131 216 5 20 32 5
+0 257 129 125 32 3 16 32
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=1 211 
+0 85 23 21 0 0 5
+0 284 139 141 34 0 16 34
+cob=/usr/lib/x86_64-linux-gnu/libc.so.6
+cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+cfn=memcpy@GLIBC_2.2.5
+calls=1 211 
+0 85 23 21 0 0 5
+0 31 12 16 3 0 2 3
+cfn=<tessera_rl_num::fp::FpGuard>::enter
+calls=1 0 
+0 13 3 3
+0 4 0 2 1 0 1 1
+cfn=tessera_rl_num::fp::call_opaque::<(), <tessera_rl_engine::pool::EnvPool<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>>::step_inner::{closure#5}>
+calls=1 0 
+0 1654503 306286 318253 62 2939 1236 54 2
+0 3 1 2 0 1 1
+cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
+calls=1 0 
+0 12 4 3
+0 9 3 2 2 1 2 2
 
 fn=tessera_rl_engine::pool::clear_chunk
 0 21 4 8 0 0 1
@@ -84,7 +269,7 @@ cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
 calls=2 199 
 0 4115 3 4096 0 0 64
-0 23 6 1 0 4
+0 23 6 1 0 2
 cob=/usr/lib/x86_64-linux-gnu/libc.so.6
 cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 cfn=__memset_sse2_unaligned_erms
@@ -122,331 +307,49 @@ calls=2 199
 0 4115 3 4096 0 0 64
 0 2 1
 
-fn=<tessera_rl_engine::pool::EnvPool<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>>::finish_privileged
-0 16 7 6 0 1 2
-
-fn=std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
-cfn=turns_instructions::main
-calls=1 0 
-0 1946787 400327 335580 219 5549 1533 199 3 1
-
-fn=tessera_rl_engine::pool::observe_rows::<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked, false>
-0 232448 37888 103424 6 0 10
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
-cfn=__memset_sse2_unaligned_erms
-calls=4096 199 
-0 34816 2048 4096
-0 53248 12288 28672 0 0 1
-cfn=<tessera_rl_num::draw::Draws>::refill
-calls=4096 0 
-0 405504 34816 32768 0 0 1
-0 98304 32768 8192 2 1 227
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
-cfn=__memset_sse2_unaligned_erms
-calls=4096 199 
-0 34816 2048 4096
-0 26624 9216 3072 1
-
 fn=main
 cfn=std::rt::lang_start_internal
 calls=1 0 
-0 1946787 400327 335580 219 5549 1533 199 3 1
-
-fn=std::rt::lang_start::<()>::{closure#0}
-cfn=std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()>
-calls=1 0 
-0 1946787 400327 335580 219 5549 1533 199 3 1
-
-fn=<tessera_rl_num::fp::FpGuard>::enter
-0 26 6 6
-
-fn=turns_instructions::masked_step::__gungraun_wrapper_mod::masked_step
-0 11 1 6 1 0 0 1
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=1 211 
-0 409 131 129 0 0 28
-0 23 10 10 5 0 0 3
-cfn=<tessera_rl_num::fp::FpGuard>::enter
-calls=1 0 
-0 13 3 3
-0 6 0 2 1 0 0 1
-cfn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>>::guarded<(), <tessera_rl_engine::pool::EnvPool<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>>::step::{closure#0}>::{closure#0}>::{closure#0}>
-calls=1 0 
-0 1945872 400031 335288 206 5517 1470 189 3
-0 3 1 2 1 0 1
-cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
-calls=1 0 
-0 12 4 3
-0 21 9 5 4 2 1 4
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=1 211 
-0 407 131 129 0 29 32 0 0 1
-0 10 6 3 1 1 1 1
-
-fn=tessera_rl_engine::pool::step_view
-0 11 1 6 1 1 0 1
-cfn=<tessera_rl_engine::outputs::Outputs>::view_all
-calls=1 0 
-0 466 118 197 2 17 32
-0 38 12 13 4 1 0 4
-
-fn=tessera_rl_engine::pool::step_chunk_at::<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>
-0 16 3 8 2 1 1 2
-cfn=tessera_rl_engine::pool::clear_chunk
-calls=1 0 
-0 42646 82 41748 0 6 833
-0 134177 43018 40973 17 1032 7 17
-cfn=<tessera_rl_num::draw::Draws>::refill
-calls=1024 0 
-0 202752 17408 16384 3
-0 90112 24576 13312 7 260 33 7
-cfn=tessera_rl_engine::pool::first_illegal_flat
-calls=1024 0 
-0 36864 7168 3072 2 162 0 2
-0 78848 19456 6144 8 257 128 8 1
-cfn=tessera_rl_engine::pool::first_illegal_flat
-calls=1024 0 
-0 36864 7168 3072 0 64
-0 126976 48128 9216 16 1 1 16 1
-cfn=tessera_rl_engine::pool::observe_rows::<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked, false>
-calls=1024 0 
-0 885760 131072 184320 9 1 239
-0 6152 3079 0 2 2 0 2
-
-fn=<tessera_rl_engine::outputs::Outputs>::view_all
-0 118 9 82 2 6 11
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=2 211 
-0 85 23 21 0 6 6
-0 40 18 19 0 5 1
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=2 211 
-0 73 19 17 0 0 4
-0 4 0 1
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=2 211 
-0 73 19 17 0 0 4
-0 73 30 40 0 0 6
-
-fn=tessera_rl_engine::validate::check_and_copy_actions::<tessera_rl_core::header::RecordHeader<2, tessera_rl_core::header::NoAdaptive>>
-0 175207 55325 9258 23 2153 5 23 1
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=1024 211 
-0 12288 3072 2048 2 129 129
-0 13312 6144 1024 1 0 0 1
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=1024 211 
-0 10240 1024
-0 25600 10240 1024 5 256 0 5
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=1024 211 
-0 12288 3072 2048
-0 20480 9216 1024 1 0 0 1
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=1024 211 
-0 10240 1024
-0 10251 4104 1 4 0 1 4
+0 1946787 400327 335580 208 5543 1524 200 3
 
 fn=turns_instructions::main
 cfn=turns_instructions::turns::__run
 calls=1 0 
-0 1946787 400327 335580 219 5549 1533 199 3 1
+0 1946787 400327 335580 208 5543 1524 200 3
 
-fn=<tessera_rl_num::draw::Draws>::refill
-0 608256 52224 49152 3 0 1
-
-fn=tessera_rl_num::fp::call_opaque::<core::result::Result<(), tessera_rl_engine::error::EngineError>, tessera_rl_engine::entry::canonical<core::result::Result<(), tessera_rl_engine::error::EngineError>, <tessera_rl_engine::pool::EnvPool<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>>::guarded<(), <tessera_rl_engine::pool::EnvPool<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>>::step::{closure#0}>::{closure#0}>::{closure#0}>
-0 36 11 17 4 0 5 4
-cfn=tessera_rl_engine::validate::check_and_copy_actions::<tessera_rl_core::header::RecordHeader<2, tessera_rl_core::header::NoAdaptive>>
+fn=turns_instructions::masked_step::__run_n1024
+cfn=turns_instructions::masked_step::__gungraun_wrapper_id_mod_n1024::n1024
 calls=1 0 
-0 289906 93221 16427 36 2538 135 34 1
-0 7 1 1 2 0 0 2
-cfn=<tessera_rl_engine::pool::EnvPool<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>>::finish_privileged
-calls=1 0 
-0 16 7 6 0 1 2
-0 106 37 32 14 12 5 14
-cfn=tessera_rl_engine::pool::step_view
-calls=1 0 
-0 515 131 216 7 19 32 5
-0 257 129 125 32 4 16 32
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=1 211 
-0 85 23 21 0 0 6
-0 284 139 141 36 0 16 36
-cob=/usr/lib/x86_64-linux-gnu/libc.so.6
-cfi=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-cfn=memcpy@GLIBC_2.2.5
-calls=1 211 
-0 85 23 21 0 0 5
-0 31 12 16 3 1 2 3
-cfn=<tessera_rl_num::fp::FpGuard>::enter
-calls=1 0 
-0 13 3 3
-0 4 0 2 0 0 1
-cfn=tessera_rl_num::fp::call_opaque::<(), <tessera_rl_engine::pool::EnvPool<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>>::step_inner::{closure#5}>
-calls=1 0 
-0 1654503 306286 318253 69 2940 1242 56 2
-0 3 1 2 0 1 1
-cfn=<tessera_rl_num::fp::FpGuard as core::ops::drop::Drop>::drop
-calls=1 0 
-0 12 4 3
-0 9 3 2 3 1 2 3
-
-fn=turns_instructions::turns::__run
-cfn=turns_instructions::masked_step::__run_n1024
-calls=1 0 
-0 1946787 400327 335580 219 5549 1533 199 3 1
+0 1946787 400327 335580 208 5543 1524 200 3
 
 fn=turns_instructions::masked_step::__gungraun_wrapper_id_mod_n1024::n1024
 cfn=turns_instructions::masked_step::__gungraun_wrapper_mod::masked_step
 calls=1 0 
-0 1946787 400327 335580 219 5549 1533 199 3 1
+0 1946787 400327 335580 208 5543 1524 200 3
 
 fn=tessera_rl_num::fp::call_opaque::<(), <tessera_rl_engine::pool::EnvPool<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>>::step_inner::{closure#5}>
-0 12 4 4 1 0 0 1
+0 12 4 4 2 0 0 2
 cfn=tessera_rl_engine::pool::step_chunk_at::<turns_instructions::common::Counter, tessera_rl_engine::masks::Masked>
 calls=1 0 
-0 1641167 301158 318249 66 1786 1242 54 2
-0 13324 5124 0 2 1154 0 1
+0 1641167 301158 318249 59 1785 1236 51 2
+0 13324 5124 0 1 1154 0 1
 
-fn=tessera_rl_engine::pool::first_illegal_flat
-0 73728 14336 6144 2 226 0 2
+ob=/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+fl=???
+fn=0x000000000001d300
+cob=/__w/tessera-rl/tessera-rl/target/bench-gate/build/tessera-rl-engine/45937fdbef3911bf/out/turns_instructions-45937fdbef3911bf
+cfi=???
+cfn=(below main)
+calls=1 0 
+0 1946787 400327 335580 208 5543 1524 200 3
 
 ob=/usr/lib/x86_64-linux-gnu/libc.so.6
-fl=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
-fn=memcpy@GLIBC_2.2.5
-211 4103
-217 4103
-218 4103
-220 7 7 0 0 1
-221 7
-222 7
-308 4096 0 0 1
-309 4096
-311 4096
-315 4096
-316 2048
-317 2048
-325 2048 2048
-331 2048 2048 0 1 129
-332 2048 2048
-333 2048 0 2048 0 0 129
-334 2048 0 2048
-335 2048 2048
-392 7
-393 7
-417 7
-418 7
-422 7
-424 7
-428 7 7 0 0 2
-429 7
-440 7
-443 7
-445 7
-447 7
-451 7
-452 7
-461 6 6
-462 6 6
-464 6
-466 6
-467 6 6 0 0 1
-468 6 6
-471 6
-473 6
-475 6
-477 12
-483 6 6
-484 6 6 0 0 1
-485 6 6
-486 6 6
-487 6
-488 6 0 6 0 0 4
-489 6 0 6 0 0 1
-490 6 0 6 0 0 1
-491 6 0 6 0 0 3
-492 6
-493 6
-494 6
-483 43 43
-484 43 43 0 0 2
-485 43 43
-486 43 43
-487 43
-488 43 0 43
-489 43 0 43 0 0 3
-490 43 0 43 0 0 31
-491 43 0 43 0 0 7
-492 43
-493 43
-494 43
-496 6 0 6 0 0 3
-497 6 0 6
-498 6 0 6
-499 6 0 6
-501 6 0 6
-505 6 6
-518 1 1
-519 1 1
-521 1
-522 1 1 0 0 1
-523 1 1
-525 1
-527 1
-529 2
-535 1 1
-536 1 1
-537 1 1 0 0 1
-538 1 1
-539 1
-540 1 0 1 0 0 1
-541 1 0 1
-542 1 0 1
-543 1 0 1 0 0 1
-544 1
-545 1
-546 1
-535 30 30
-536 30 30
-537 30 30 0 0 26
-538 30 30
-539 30
-540 30 0 30
-541 30 0 30
-542 30 0 30
-543 30 0 30 0 0 30 0 0 1
-544 30
-545 30
-546 30
-548 1 0 1
-549 1 0 1
-550 1 0 1
-551 1 0 1
-553 1 0 1
-554 1 1
+fl=./csu/../csu/libc-start.c
+fn=__libc_start_main@@GLIBC_2.34
+cfi=./csu/../sysdeps/nptl/libc_start_call_main.h
+cfn=(below main)
+calls=1 29 
+360 1946787 400327 335580 208 5543 1524 200 3
 
 fl=./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S
 fn=__memset_sse2_unaligned_erms
@@ -507,28 +410,125 @@ fn=__memset_sse2_unaligned_erms
 425 4096 0 4096
 427 4096 4096
 
+fl=./string/../sysdeps/x86_64/multiarch/memmove-vec-unaligned-erms.S
+fn=memcpy@GLIBC_2.2.5
+211 4103
+217 4103
+218 4103
+220 7 7 0 0 1
+221 7
+222 7
+308 4096
+309 4096
+311 4096
+315 4096
+316 2048
+317 2048
+325 2048 2048
+331 2048 2048 0 0 129
+332 2048 2048
+333 2048 0 2048 0 0 128
+334 2048 0 2048
+335 2048 2048
+392 7
+393 7
+417 7
+418 7
+422 7
+424 7
+428 7 7 0 0 2
+429 7
+440 7
+443 7
+445 7
+447 7
+451 7
+452 7
+461 6 6
+462 6 6 0 0 1
+464 6
+466 6
+467 6 6
+468 6 6
+471 6
+473 6
+475 6
+477 12
+483 6 6
+484 6 6
+485 6 6 0 0 1
+486 6 6
+487 6
+488 6 0 6 0 0 4
+489 6 0 6
+490 6 0 6 0 0 1
+491 6 0 6 0 0 1
+492 6
+493 6
+494 6
+483 43 43
+484 43 43
+485 43 43 0 0 2
+486 43 43
+487 43
+488 43 0 43 0 0 7
+489 43 0 43
+490 43 0 43 0 0 3
+491 43 0 43 0 0 32
+492 43
+493 43
+494 43
+496 6 0 6 0 0 4
+497 6 0 6
+498 6 0 6
+499 6 0 6
+501 6 0 6
+505 6 6
+518 1 1
+519 1 1
+521 1
+522 1 1
+523 1 1
+525 1
+527 1
+529 2
+535 1 1
+536 1 1
+537 1 1
+538 1 1
+539 1
+540 1 0 1 0 0 1
+541 1 0 1
+542 1 0 1 0 0 1
+543 1 0 1
+544 1
+545 1
+546 1
+535 30 30
+536 30 30 0 0 27
+537 30 30
+538 30 30
+539 30
+540 30 0 30
+541 30 0 30
+542 30 0 30 0 0 30
+543 30 0 30
+544 30
+545 30
+546 30
+548 1 0 1
+549 1 0 1
+550 1 0 1
+551 1 0 1
+553 1 0 1
+554 1 1
+
 fl=./csu/../sysdeps/nptl/libc_start_call_main.h
 fn=(below main)
-cob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/turns_instructions-13b5ff2097533add
+cob=/__w/tessera-rl/tessera-rl/target/bench-gate/build/tessera-rl-engine/45937fdbef3911bf/out/turns_instructions-45937fdbef3911bf
 cfi=???
 cfn=main
 calls=1 0 
-58 1946787 400327 335580 219 5549 1533 199 3 1
+58 1946787 400327 335580 208 5543 1524 200 3
 
-fl=./csu/../csu/libc-start.c
-fn=__libc_start_main@@GLIBC_2.34
-cfi=./csu/../sysdeps/nptl/libc_start_call_main.h
-cfn=(below main)
-calls=1 29 
-360 1946787 400327 335580 219 5549 1533 199 3 1
-
-ob=/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
-fl=???
-fn=0x000000000001d2c0
-cob=/__w/tessera-rl/tessera-rl/target/bench-gate/deps/turns_instructions-13b5ff2097533add
-cfi=???
-cfn=(below main)
-calls=1 0 
-0 1946787 400327 335580 219 5549 1533 199 3 1
-
-totals: 1946787 400327 335580 219 5549 1533 199 3 1
+totals: 1946787 400327 335580 208 5543 1524 200 3

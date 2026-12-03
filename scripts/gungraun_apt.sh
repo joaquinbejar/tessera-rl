@@ -9,15 +9,15 @@
 # From the live archive that upgrades the image's glibc to whatever Debian
 # ships that day (2.41-12+deb13u4 to deb13u5 in Nov 2026, so the environment
 # no longer matched benches/gungraun/environment.toml). The snapshot below is
-# the last one with the image's glibc, deb13u4, and Valgrind 1:3.24.0-3.
+# one with the rust:1.100.1 image's glibc, deb13u5, and Valgrind 1:3.24.0-3 (#828).
 # Moving it is a deliberate change, made with a reviewed re-bless.
 #
 # POSIX sh: the image's /bin/sh is dash. Runs as root in the container.
 set -eu
 
-SNAPSHOT=20261113T000000Z
+SNAPSHOT=20261130T000000Z
 VALGRIND=1:3.24.0-3
-GLIBC=2.41-12+deb13u4
+GLIBC=2.41-12+deb13u5
 
 fail() { echo "gungraun_apt: $*" >&2; exit 1; }
 
