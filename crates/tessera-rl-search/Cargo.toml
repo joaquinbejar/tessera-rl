@@ -40,3 +40,8 @@ harness = false
 [[bench]]
 name = "search_instructions"
 harness = false
+
+# ADR-0104's B2, B3 and B6 on the current layout (#826).
+[[bench]]
+name = "arena"
+harness = false
