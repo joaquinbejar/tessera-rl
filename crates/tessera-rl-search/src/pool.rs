@@ -103,6 +103,11 @@ pub(crate) struct Node {
     /// The block's first arena entry under an edge capacity (ADR-0107
     /// decision 3); `NONE` without a block, unused with slot regions.
     pub(crate) first: u32,
+    /// Made in the journaled call that `alloc` dates (#849): its slot (slot
+    /// regions) or block (an edge capacity) was free when that call began,
+    /// so a rollback leaves its edges dead and their writes need no journal
+    /// entries. Meaningful only while `alloc >= Journal::next_alloc`.
+    pub(crate) fresh: bool,
 }
 
 impl Node {
@@ -118,6 +123,7 @@ impl Node {
         evaluated: false,
         parent_k: 0,
         first: NONE,
+        fresh: false,
     };
 }
 
@@ -1049,10 +1055,20 @@ where
     /// node evaluated: only the block's joints take a prior, mass
     /// elsewhere is ignored (ADR-0104 decision 10).
     pub(crate) fn write_block_priors(&mut self, slot: u32, priors: &[f64]) {
+        // A node made in this journaled call needs no edge entries: a
+        // rollback frees it with its block (#849, the rule of #848's
+        // `set_block` skip). `alloc >= next_alloc` (the counter at `begin`)
+        // confines the flag to that call, so a stale one is harmless.
+        let journal = !self.journal.on()
+            || !self
+                .node(slot)
+                .is_some_and(|n| n.fresh && n.alloc >= self.journal.next_alloc);
         for i in self.block_range(slot) {
             let a = self.edge_actions.get(i).copied().unwrap_or(0);
             let p = priors.get(idx(a)).copied().unwrap_or(0.0);
-            self.touch_edge(i);
+            if journal {
+                self.touch_edge(i);
+            }
             if let Some(e) = self.edges.get_mut(i) {
                 e.prior = p;
             }
@@ -1732,6 +1748,11 @@ where
                     evaluated: false,
                     parent_k,
                     first: NONE,
+                    fresh: if self.lists.is_some() {
+                        p.block_fresh
+                    } else {
+                        fresh
+                    },
                 };
             }
             // The child's block from its staged legal row, the row its
