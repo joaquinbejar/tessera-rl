@@ -228,7 +228,9 @@ fn test_journal_failed_run_with_reused_slots_restores_bit_identical_tree() {
     // slots (slot regions) or blocks (an edge capacity) whose old edges
     // are committed state; such a node is not fresh and its priors write
     // is journalled. The failed call must restore the tree exactly.
-    let mut full = 0u32;
+    // Evicting plans (node or edge) inside failed calls: diagnostics that
+    // a rollback does not restore, so their growth shows the reuse ran.
+    let mut evicted = 0u64;
     for per_slot in [None, Some(3)] {
         for seed in 0..24u32 {
             let cfg = PuctConfig {
@@ -237,19 +239,23 @@ fn test_journal_failed_run_with_reused_slots_restores_bit_identical_tree() {
                 ..PuctConfig::default()
             };
             let mut m = Mcts::new(pool_with(20, 4, per_slot), cfg).unwrap();
-            for _ in 0..1 + seed % 3 {
+            for _ in 0..=(seed % 3) {
                 m.run(&mut FailAt { calls: 0, at: 0 }).unwrap();
             }
             let before = m.pool().tree_hash();
             let next = m.pool().next_alloc;
-            // A full pool must evict, so the call's new nodes reuse slots.
-            full += u32::from(m.pool().free.is_empty());
+            let plans = |m: &Mcts<Connect4, Masked>| {
+                let h = m.pool().victim_hist;
+                h[1] + h[2] + h[3] + m.pool().arena_stats().map_or(0, |a| a.edge_evictions)
+            };
+            let plans_before = plans(&m);
             let at = seed % 5 + 2;
             assert!(m.run(&mut FailAt { calls: 0, at }).is_err());
+            evicted += plans(&m) - plans_before;
             assert_eq!(m.pool().tree_hash(), before, "{per_slot:?} seed {seed}");
             assert_eq!(m.pool().next_alloc, next);
             m.run(&mut FailAt { calls: 0, at: 0 }).unwrap();
         }
     }
-    assert!(full > 0, "no failed call started from a full pool");
+    assert!(evicted > 0, "no failed call evicted");
 }
