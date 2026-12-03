@@ -118,6 +118,42 @@ fn test_search_mcts_run_with_eviction_and_noise_does_not_allocate() {
     assert_eq!(n, 0, "a search call allocated {n} times");
 }
 
+/// `set_root` on a grown tree allocates nothing along either of its
+/// paths (#872): the walk (a tree under a sixteenth of the slots) and the
+/// scan (a full pool).
+fn test_search_set_root_walk_and_scan_do_not_allocate() {
+    let mut p = EnvPool::<Connect4, Masked>::with_masks(
+        Connect4Config {},
+        PoolOptions::new(NonZeroU32::MIN, Seed::new(1)),
+    )
+    .unwrap();
+    p.reset_all(Reseed::Keep).unwrap();
+    let root = p.snapshot(0).unwrap();
+    // (capacity, simulations, walk): 16 384 slots and ~65 live nodes
+    // walk; 256 slots, full under eviction, scan.
+    for (capacity, simulations, walk) in [(16_384u32, 64u32, true), (256, 600, false)] {
+        let mut o = SearchOptions::new(
+            NonZeroU32::new(capacity).unwrap(),
+            NonZeroU32::new(8).unwrap(),
+        );
+        o.eviction = Eviction::Oldest;
+        let pool = SearchPool::new(Connect4Config {}, o, &root, EnvPool::with_masks).unwrap();
+        let mut cfg = tessera_rl_search::PuctConfig::default();
+        cfg.simulations = simulations;
+        let mut m = tessera_rl_search::Mcts::new(pool, cfg).unwrap();
+        for _ in 0..3 {
+            m.run(&mut Uniform).unwrap();
+            let live = u32::try_from(m.pool().live_nodes()).unwrap();
+            assert!(live > 1, "the tree grew");
+            assert_eq!(live.checked_mul(16).unwrap() < capacity, walk, "{capacity}");
+            let n = allocations(|| {
+                m.pool_mut().set_root(&root).unwrap();
+            });
+            assert_eq!(n, 0, "set_root at capacity {capacity} allocated {n} times");
+        }
+    }
+}
+
 /// The Gumbel root (draws, top-k, halving, completed Q, `pi'`, the root
 /// re-evaluation after a reroot) allocates nothing per call.
 #[expect(clippy::many_single_char_names, reason = "as the tests above")]
@@ -268,7 +304,7 @@ fn test_search_mcts_returns_mode_does_not_allocate() {
 }
 
 /// The scenarios this binary runs.
-const SCENARIOS: usize = 6;
+const SCENARIOS: usize = 7;
 
 #[test]
 fn test_search_alloc_scenarios_do_not_allocate() {
@@ -286,6 +322,10 @@ fn test_search_alloc_scenarios_do_not_allocate() {
             (
                 "test_search_mcts_run_with_eviction_and_noise_does_not_allocate",
                 test_search_mcts_run_with_eviction_and_noise_does_not_allocate,
+            ),
+            (
+                "test_search_set_root_walk_and_scan_do_not_allocate",
+                test_search_set_root_walk_and_scan_do_not_allocate,
             ),
             (
                 "test_search_mcts_gumbel_run_with_reroot_does_not_allocate",

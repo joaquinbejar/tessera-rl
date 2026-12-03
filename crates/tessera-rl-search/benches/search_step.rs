@@ -261,6 +261,42 @@ fn bench_arena(c: &mut Criterion) {
             black_box(failed.is_err());
         });
     });
+    // #872: set_root alone on a tree a call just grew (about 257 live
+    // nodes: the walk at 262 144 slots, the scan at 1024), and on a full
+    // pool (the scan, `set_root_full`), each timed apart from the untimed
+    // call that grows it.
+    let mut set_root_after = |name: String, mut m: Mcts<Connect4, Masked>| {
+        group.bench_function(name, |b| {
+            b.iter_custom(|iters| {
+                let mut total = Duration::ZERO;
+                for _ in 0..iters {
+                    m.run(&mut Uniform).unwrap();
+                    let begun = Instant::now();
+                    black_box(m.pool_mut().set_root(black_box(&start)).unwrap());
+                    total += begun.elapsed();
+                }
+                total
+            });
+        });
+    };
+    for capacity in [1_024u32, 262_144] {
+        let m = Mcts::new(pool(capacity, 8), cfg).unwrap();
+        set_root_after(format!("set_root_after_run_{capacity}"), m);
+    }
+    for capacity in [1_024u32, 16_384] {
+        let mut full_cfg = PuctConfig::default();
+        full_cfg.simulations = capacity;
+        let mut m = Mcts::new(pool(capacity, 8), full_cfg).unwrap();
+        m.run(&mut Uniform).unwrap();
+        // A call of `capacity` simulations under eviction fills the pool:
+        // well above a sixteenth of the slots, so set_root scans.
+        let live = u32::try_from(m.pool().live_nodes()).unwrap();
+        assert!(
+            live >= capacity / 2,
+            "the pool is full ({live} of {capacity})"
+        );
+        set_root_after(format!("set_root_full_{capacity}"), m);
+    }
     group.finish();
 }
 
