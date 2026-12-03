@@ -29,10 +29,13 @@ struct Scripted {
 }
 
 impl Scripted {
-    const GOOD: Self = Self {
-        calls: 0,
-        fail_at: u32::MAX,
-    };
+    /// An evaluator that never fails.
+    fn good() -> Self {
+        Self {
+            calls: 0,
+            fail_at: u32::MAX,
+        }
+    }
 }
 
 impl<E: Environment> Evaluator<E> for Scripted {
@@ -94,7 +97,7 @@ fn grown(capacity: u32, lists: bool, runs: u32) -> Mcts<Connect4, Masked> {
     .unwrap();
     let mut m = Mcts::new(pool, cfg(64)).unwrap();
     for _ in 0..runs {
-        m.run(&mut Scripted::GOOD).unwrap();
+        m.run(&mut Scripted::good()).unwrap();
     }
     m
 }
@@ -268,7 +271,7 @@ fn test_replace_root_walk_after_reroot_and_after_clear_leaves_equal_pools() {
                 let h = s.handle_of(child);
                 s.reroot(h).unwrap();
             }
-            m.run(&mut Scripted::GOOD).unwrap();
+            m.run(&mut Scripted::good()).unwrap();
             m
         };
         assert_same(both(make, pool_of, |m| m.pool_mut().set_root(&start)));
@@ -320,10 +323,10 @@ fn test_replace_root_walk_on_a_stacked_root_leaves_equal_pools() {
             |c, o| EnvPool::with_masks(c, o)?.with_transforms(transforms()),
         )
         .unwrap();
-        pool.set_transform_context(context).unwrap();
+        pool.set_transform_context(context.clone()).unwrap();
         let mut m = Mcts::new(pool, cfg(64)).unwrap();
-        m.run(&mut Scripted::GOOD).unwrap();
-        m.run(&mut Scripted::GOOD).unwrap();
+        m.run(&mut Scripted::good()).unwrap();
+        m.run(&mut Scripted::good()).unwrap();
         m
     };
     assert_same(both(make, pool_of, |m| {
@@ -355,7 +358,7 @@ fn test_replace_root_walk_on_a_determinized_pool_leaves_equal_pools() {
         )
         .unwrap();
         let mut m = Mcts::new(pool, cfg(64)).unwrap();
-        m.run(&mut Scripted::GOOD).unwrap();
+        m.run(&mut Scripted::good()).unwrap();
         m.pool_mut().force_root_path = Some(path);
         let r = m.pool_mut().set_root_determinized(&root, how(1));
         assert!(m.pool().evict_roots.is_empty());
