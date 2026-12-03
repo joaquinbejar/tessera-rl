@@ -77,7 +77,7 @@ fn check_blocks(s: &Pool) {
         let n = *s.node(slot).unwrap();
         let (actions, edges) = s.block(slot);
         assert_eq!(actions.len(), edges.len());
-        if !n.live || n.terminal {
+        if !n.live() || n.terminal() {
             assert!(actions.is_empty(), "slot {slot}: no block");
             continue;
         }
@@ -127,8 +127,8 @@ fn test_edge_blocks_are_the_legal_joints_after_searches_with_eviction() {
             // Every live non-terminal node of a search was evaluated.
             for slot in 0..m.pool().capacity {
                 let n = *m.pool().node(slot).unwrap();
-                if n.live && !n.terminal {
-                    assert!(n.evaluated, "{moves:?} slot {slot}");
+                if n.live() && !n.terminal() {
+                    assert!(n.evaluated(), "{moves:?} slot {slot}");
                 }
             }
         }
@@ -141,7 +141,7 @@ fn test_edge_blocks_low_level_api_on_unevaluated_and_illegal() {
     let root = s.root();
     // The root has its block from construction and is unevaluated.
     assert_eq!(s.block(root.slot()).0, &[0, 1, 2, 4, 5, 6]);
-    assert!(!s.node(root.slot()).unwrap().evaluated);
+    assert!(!s.node(root.slot()).unwrap().evaluated());
     // Expansion and visits on an unevaluated node use its block.
     let mut out = [root];
     s.expand(&[(root, 0)], &mut out).unwrap();
@@ -162,7 +162,7 @@ fn test_edge_blocks_low_level_api_on_unevaluated_and_illegal() {
     // Priors: mass outside the block is ignored; the node is evaluated.
     let priors = [0.1, 0.1, 0.1, 0.4, 0.1, 0.1, 0.1];
     s.set_priors(root, &priors).unwrap();
-    assert!(s.node(root.slot()).unwrap().evaluated);
+    assert!(s.node(root.slot()).unwrap().evaluated());
     for a in 0..7u32 {
         let p = s.edge_stats(root, a).unwrap().prior;
         let want = if a == 3 { 0.0 } else { priors[a as usize] };
@@ -171,6 +171,6 @@ fn test_edge_blocks_low_level_api_on_unevaluated_and_illegal() {
     // `clear` keeps the root's block and makes it unevaluated again.
     s.clear().unwrap();
     assert_eq!(s.block(root.slot()).0, &[0, 1, 2, 4, 5, 6]);
-    assert!(!s.node(root.slot()).unwrap().evaluated);
+    assert!(!s.node(root.slot()).unwrap().evaluated());
     assert_eq!(s.edge_stats(root, 0).unwrap(), crate::EdgeStats::default());
 }

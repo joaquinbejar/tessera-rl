@@ -206,7 +206,7 @@ fn test_journal_fresh_node_priors_write_adds_no_edge_entries() {
         s.begin();
         s.expand(&[(root, 4)], &mut out).unwrap();
         let fresh = s.resolve(out[0]).unwrap();
-        assert!(s.node(fresh).unwrap().fresh, "{per_slot:?}");
+        assert!(s.node(fresh).unwrap().fresh(), "{per_slot:?}");
         let before = s.journal.edges.len();
         s.write_block_priors(fresh, &priors);
         assert_eq!(s.journal.edges.len(), before, "{per_slot:?}: fresh");

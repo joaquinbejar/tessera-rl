@@ -79,7 +79,7 @@ where
         self.doomed.fill(false);
         self.protect_path(self.root);
         for slot in 0..self.capacity {
-            if self.node(slot).is_some_and(|n| n.live && n.holds > 0) {
+            if self.node(slot).is_some_and(|n| n.live() && n.holds > 0) {
                 self.protect_path(slot);
             }
         }
@@ -117,7 +117,7 @@ where
         for (slot, n) in (0u32..).zip(&self.nodes) {
             let blocked = self.protected.get(slot as usize).copied().unwrap_or(true)
                 || self.doomed.get(slot as usize).copied().unwrap_or(true);
-            if n.live && !blocked {
+            if n.live() && !blocked {
                 order.push(Reverse((n.alloc, slot)));
             }
         }
@@ -160,7 +160,7 @@ where
         self.doomed.fill(false);
         self.protect_path(self.root);
         for slot in 0..self.capacity {
-            if self.node(slot).is_some_and(|n| n.live && n.holds > 0) {
+            if self.node(slot).is_some_and(|n| n.live() && n.holds > 0) {
                 self.protect_path(slot);
             }
         }
@@ -187,7 +187,7 @@ where
         for (slot, n) in (0u32..).zip(&self.nodes) {
             let blocked = self.protected.get(slot as usize).copied().unwrap_or(true)
                 || self.doomed.get(slot as usize).copied().unwrap_or(true);
-            if n.live && !blocked && best.is_none_or(|(a, _)| n.alloc < a) {
+            if n.live() && !blocked && best.is_none_or(|(a, _)| n.alloc < a) {
                 best = Some((n.alloc, slot));
             }
         }
@@ -276,7 +276,7 @@ where
         self.doomed.fill(false);
         self.protect_path(self.root);
         for slot in 0..self.capacity {
-            if self.node(slot).is_some_and(|n| n.live && n.holds > 0) {
+            if self.node(slot).is_some_and(|n| n.live() && n.holds > 0) {
                 self.protect_path(slot);
             }
         }

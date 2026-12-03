@@ -86,11 +86,11 @@ fn check_arena(s: &Pool) {
     let mut live = 0u64;
     for slot in 0..s.capacity {
         let n = *s.node(slot).unwrap();
-        if !n.live || n.len == 0 {
+        if !n.live() || n.len == 0 {
             continue;
         }
         live += u64::from(n.len);
-        for i in n.first..n.first + n.len {
+        for i in n.first..n.first + u32::from(n.len) {
             assert!(!used[i as usize], "slot {slot}: entry {i} shared");
             used[i as usize] = true;
         }
@@ -136,7 +136,7 @@ fn test_arena_reset_when_no_block_is_live_and_on_epoch_wrap() {
     assert_eq!(s.lists.as_ref().unwrap().head(4), a);
     let resets = s.lists.as_ref().unwrap().resets;
     // Freeing the root's block leaves none live: every list empties.
-    s.free_block(root.first, root.len);
+    s.free_block(root.first, u32::from(root.len));
     let l = s.lists.as_ref().unwrap();
     assert_eq!(l.resets, resets + 1);
     assert_eq!((l.head(4), l.head(7), l.scalars.top), (NONE, NONE, 0));
@@ -342,7 +342,7 @@ fn test_arena_reset_and_epoch_wrap_inside_a_call_roll_back() {
     let epochs = s.lists.as_ref().unwrap().head_epoch.clone();
     assert_eq!(before.0, vec![(3, block)]);
     s.begin();
-    s.free_block(root.first, root.len);
+    s.free_block(root.first, u32::from(root.len));
     let l = s.lists.as_ref().unwrap();
     assert_eq!(
         (l.scalars.epoch, l.scalars.live_blocks, l.head(3)),
