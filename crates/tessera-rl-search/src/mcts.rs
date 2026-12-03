@@ -690,7 +690,7 @@ where
     /// the legal actions when configured.
     fn prepare_root_priors(&mut self, rng: &mut StepRng) {
         // One pass over the root's block per loop (#849); `legal` is the
-        // pool's `is_legal`: an evaluated root and the action in its block.
+        // edge's legality: an evaluated root and the action in its block.
         let root = self.pool.root;
         let evaluated = self.pool.node(root).is_some_and(|n| n.evaluated);
         let block = self.pool.cursor(root);

@@ -728,12 +728,6 @@ where
         }
     }
 
-    /// Whether edge `(slot, action)` is legal: the node was evaluated and
-    /// the action is in its block (the former `Edge::legal`).
-    pub(crate) fn is_legal(&self, slot: u32, action: u32) -> bool {
-        self.node(slot).is_some_and(|n| n.evaluated) && self.edge_pos(slot, action).is_some()
-    }
-
     /// Takes the legal row of `J` flags out of its buffer: the root's
     /// (`child_row` `None`) or staged child row `row`, with the buffer it
     /// came from, so the caller can write the arena while reading it and

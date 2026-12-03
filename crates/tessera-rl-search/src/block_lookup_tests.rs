@@ -79,7 +79,7 @@ fn check_lookups(s: &Pool) -> (usize, usize) {
         let order: Vec<u32> = (0..s.actions + 2).chain((0..s.actions + 2).rev()).collect();
         for a in order {
             assert_eq!(s.edge_pos(slot, a), reference(a), "slot {slot} action {a}");
-            let by_cursor = cursor.get(a).map(|e| core::ptr::from_ref(e));
+            let by_cursor = cursor.get(a).map(core::ptr::from_ref);
             let by_search = reference(a).map(|i| core::ptr::from_ref(&edges[i]));
             assert_eq!(by_cursor, by_search, "cursor: slot {slot} action {a}");
         }
