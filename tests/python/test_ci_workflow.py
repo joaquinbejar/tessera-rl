@@ -174,8 +174,43 @@ def test_ci_windows_python_job_is_the_wheels_windows_call():
     ci = call.search(JOBS["windows-python"])
     wheels = call.search(_wheels_job("windows"))
     assert ci and wheels and ci.groups() == wheels.groups()
+    # The workflow-level RUSTFLAGS would be refused by wheel_job.sh (#874).
+    assert "RUSTFLAGS: -D warnings" in CI.split("\njobs:", 1)[0]
+    assert "      - run: env -u RUSTFLAGS scripts/wheel_job.sh x86_64-pc-windows-msvc " in JOBS["windows-python"]
     assert re.search(r"^    timeout-minutes: 120$", JOBS["windows-python"], re.M)
     assert "if: always()" in JOBS["windows-python"] and "checks.json" in JOBS["windows-python"]
+
+
+
+def _env_names(block):
+    # The keys of every `env:` mapping in a YAML text block, by indentation.
+    names, indent = set(), None
+    for line in block.splitlines():
+        stripped = line.lstrip()
+        depth = len(line) - len(stripped)
+        if indent is not None and stripped and not stripped.startswith("#"):
+            if depth > indent:
+                names.add(stripped.split(":", 1)[0])
+                continue
+            indent = None
+        if stripped == "env:":
+            indent = depth
+    return names
+
+
+def test_ci_windows_python_env_carries_no_other_refused_build_variable():
+    # #874: the Windows job never runs per pull request, so pin here that
+    # RUSTFLAGS (removed by `env -u`) is the only name of wheel_job.sh's
+    # refused set the step can inherit.
+    script = (ROOT / "scripts" / "wheel_job.sh").read_text()
+    refused = set(re.search(r'^BUILD_VARS="([^"]*)"', script, re.M).group(1).split())
+    assert "RUSTFLAGS" in refused and "RUSTC_WRAPPER" in refused
+    job = JOBS["windows-python"]
+    names = _env_names(CI.split("\njobs:", 1)[0]) | _env_names(job)
+    names |= set(re.findall(r'echo "([A-Z_][A-Z0-9_]*)=.*>> "\$GITHUB_ENV"', job))
+    assert {"RUSTFLAGS", "WHEEL_RUN", "WHEEL_COMMIT"} <= names
+    assert names & refused == {"RUSTFLAGS"}
+    assert not [n for n in names if n.startswith(("CARGO_PROFILE_", "CARGO_TARGET_"))]
 
 
 def test_ci_windows_native_wait_runs_the_backend_test_with_a_verified_rustup():

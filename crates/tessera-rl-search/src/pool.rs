@@ -20,6 +20,7 @@ use tessera_rl_engine::{
 };
 use tessera_rl_num::identity::Seed;
 
+use crate::block_cursor::BlockCursor;
 use crate::error::SearchError;
 use crate::handle::{EdgeStats, NodeHandle};
 use crate::options::{Eviction, SearchOptions};
@@ -76,6 +77,10 @@ pub(crate) fn fill_legal(
 
 /// One node slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "four independent node flags; packing them gains no size (#849: the node stays 40 bytes)"
+)]
 pub(crate) struct Node {
     /// The parent slot, `NONE` for the root.
     pub(crate) parent: u32,
@@ -103,6 +108,11 @@ pub(crate) struct Node {
     /// The block's first arena entry under an edge capacity (ADR-0107
     /// decision 3); `NONE` without a block, unused with slot regions.
     pub(crate) first: u32,
+    /// Made in the journaled call that `alloc` dates (#849): its slot (slot
+    /// regions) or block (an edge capacity) was free when that call began,
+    /// so a rollback leaves its edges dead and their writes need no journal
+    /// entries. Meaningful only while `alloc >= Journal::next_alloc`.
+    pub(crate) fresh: bool,
 }
 
 impl Node {
@@ -118,6 +128,7 @@ impl Node {
         evaluated: false,
         parent_k: 0,
         first: NONE,
+        fresh: false,
     };
 }
 
@@ -698,13 +709,34 @@ where
     /// The arena entry of edge `(slot, action)`, if the action is in the
     /// node's block.
     #[inline]
+    ///
+    /// A block that holds every joint (`len == J`) holds `0..J`, so its
+    /// entry is `base + action` with no search (#849); any other block is
+    /// searched (its actions are ascending, ADR-0106).
     pub(crate) fn edge_pos(&self, slot: u32, action: u32) -> Option<usize> {
         let r = self.block_range(slot);
+        if r.len() == idx(self.actions) {
+            let i = r.start.checked_add(idx(action)).filter(|&i| i < r.end)?;
+            debug_assert_eq!(
+                self.edge_actions.get(i),
+                Some(&action),
+                "a full block holds every joint in order"
+            );
+            return Some(i);
+        }
         let actions = self.edge_actions.get(r.clone())?;
         actions
             .binary_search(&action)
             .ok()
             .map(|k| r.start.saturating_add(k))
+    }
+
+    /// A lookup by action over `slot`'s block, cheap for ascending queries
+    /// (the root loops, #849).
+    #[inline]
+    pub(crate) fn cursor(&self, slot: u32) -> BlockCursor<'_> {
+        let (actions, edges) = self.block(slot);
+        BlockCursor::new(actions, edges)
     }
 
     #[inline]
@@ -737,12 +769,6 @@ where
             }
             _ => self.edge_pos(slot, action),
         }
-    }
-
-    /// Whether edge `(slot, action)` is legal: the node was evaluated and
-    /// the action is in its block (the former `Edge::legal`).
-    pub(crate) fn is_legal(&self, slot: u32, action: u32) -> bool {
-        self.node(slot).is_some_and(|n| n.evaluated) && self.edge_pos(slot, action).is_some()
     }
 
     /// Takes the legal row of `J` flags out of its buffer: the root's
@@ -1088,10 +1114,20 @@ where
     /// node evaluated: only the block's joints take a prior, mass
     /// elsewhere is ignored (ADR-0104 decision 10).
     pub(crate) fn write_block_priors(&mut self, slot: u32, priors: &[f64]) {
+        // A node made in this journaled call needs no edge entries: a
+        // rollback frees it with its block (#849, the rule of #848's
+        // `set_block` skip). `alloc >= next_alloc` (the counter at `begin`)
+        // confines the flag to that call, so a stale one is harmless.
+        let journal = !self.journal.on()
+            || !self
+                .node(slot)
+                .is_some_and(|n| n.fresh && n.alloc >= self.journal.next_alloc);
         for i in self.block_range(slot) {
             let a = self.edge_actions.get(i).copied().unwrap_or(0);
             let p = priors.get(idx(a)).copied().unwrap_or(0.0);
-            self.touch_edge(i);
+            if journal {
+                self.touch_edge(i);
+            }
             if let Some(e) = self.edges.get_mut(i) {
                 e.prior = p;
             }
@@ -1862,8 +1898,15 @@ where
                 dst.copy_from_slice(src);
             }
             let terminal = self.child_terminal.get(row).copied().unwrap_or(false);
-            let parent_k = self
-                .edge_pos(p.parent, p.action)
+            // The parent edge's arena entry, found once: for `parent_k` and
+            // for the child write below (#849). Committing a child changes
+            // no other node's block, so the entry stays valid.
+            let pos = self.edge_pos(p.parent, p.action);
+            debug_assert!(
+                pos.is_some(),
+                "a staged child's action is in its parent's block"
+            );
+            let parent_k = pos
                 .and_then(|i| i.checked_sub(self.block_base(p.parent)))
                 .and_then(|k| u32::try_from(k).ok())
                 .unwrap_or(0);
@@ -1880,6 +1923,11 @@ where
                     evaluated: false,
                     parent_k,
                     first: NONE,
+                    fresh: if self.lists.is_some() {
+                        p.block_fresh
+                    } else {
+                        fresh
+                    },
                 };
             }
             // The child's block from its staged legal row, the row its
@@ -1892,7 +1940,7 @@ where
                 };
                 self.set_block(slot, Some(row), journal, p.first);
             }
-            if let Some(e) = self.edge_mut(p.parent, p.action) {
+            if let Some(e) = pos.and_then(|i| self.edge_at_mut(i)) {
                 e.child = slot;
             }
             if let Some(h) = out.get_mut(row) {

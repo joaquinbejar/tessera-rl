@@ -159,7 +159,13 @@ jobs:
           echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct HEAD)" >> "$GITHUB_ENV"
       # rustup-init.exe 1.29.3 and uv 0.13.6 (uv-x86_64-pc-windows-msvc.zip),
       # by their published sha256; the toolchain is rust-toolchain's.
-      - run: scripts/wheel_job.sh x86_64-pc-windows-msvc "" 38027d51d69a5d05493627a0634dbea52d6cd793c8f072d2373d3f4163eec7db a2a8820d5eea32f08ef467ef3b7f66883a9b076d5737a2fc2fbb5f458d1bb50f release
+      # The workflow-level RUSTFLAGS (-D warnings) is removed for this call
+      # only: wheel_job.sh refuses every ambient build variable that is set,
+      # empty ones included, so a job-level RUSTFLAGS: "" would be refused too
+      # (#874). No other name of its refused set reaches this step: the
+      # workflow env adds CARGO_TERM_COLOR, the job env WHEEL_RUN and
+      # TESSERA_EXPECT_FP_TRAPS, and GITHUB_ENV WHEEL_COMMIT and SOURCE_DATE_EPOCH.
+      - run: env -u RUSTFLAGS scripts/wheel_job.sh x86_64-pc-windows-msvc "" 38027d51d69a5d05493627a0634dbea52d6cd793c8f072d2373d3f4163eec7db a2a8820d5eea32f08ef467ef3b7f66883a9b076d5737a2fc2fbb5f458d1bb50f release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
