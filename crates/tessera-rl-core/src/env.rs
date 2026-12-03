@@ -259,8 +259,8 @@ pub trait ActionMask: Environment {
     /// head, heads concatenated in order.
     ///
     /// The row follows from `cfg`, `state` and `agent` alone: the signature
-    /// takes nothing else, and the continuation test of SPEC 9.1 (restore
-    /// replays masks bit for bit) assumes it. Consequently `SearchPool`
+    /// takes nothing else, and the continuation test of SPEC 9.1 requires
+    /// masks to match exactly after a restore. Consequently `SearchPool`
     /// recomputes a mask from a stored state and gets the row the node was
     /// built with; for a mask that reads anything else, a request for an
     /// action outside the node's edge block (its legal joints when the node

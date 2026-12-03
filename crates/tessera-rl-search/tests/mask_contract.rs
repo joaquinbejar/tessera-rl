@@ -221,6 +221,16 @@ fn test_mask_contract_action_outside_block_is_illegal_and_tree_unchanged() {
             "lists {lists}"
         );
         assert_eq!(s.tree_hash(), before, "lists {lists}");
+        // The root's block (from `compute_root_legal`) is the same: it was
+        // built under NARROW.
+        let root = s.root();
+        let mut at_root = [root];
+        assert_eq!(
+            s.expand(&[(root, 2)], &mut at_root).expect_err("refused"),
+            SearchError::IllegalAction { action: 2 },
+            "lists {lists}"
+        );
+        assert_eq!(s.tree_hash(), before, "lists {lists}");
         // The block's actions still expand.
         s.expand(&[(c, 1)], &mut out).expect("in the block");
         assert_eq!(s.child(c, 1).expect("child"), out.first().copied());
