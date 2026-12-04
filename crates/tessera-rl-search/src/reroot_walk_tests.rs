@@ -155,6 +155,8 @@ fn target(s: &C4, kind: u64, pick: u64) -> u32 {
 #[test]
 fn test_reroot_and_clear_walk_and_scan_on_seeded_trees_leave_equal_pools() {
     const SEED: u64 = 884;
+    const SEEDED_OKS: u32 = u32::MAX;
+    let mut oks = 0u32;
     for case in 0..64u64 {
         let rnd = |k| draw(SEED, case * 16 + k);
         let capacity = if rnd(0) % 2 == 0 { 256 } else { 4_096 };
@@ -174,37 +176,54 @@ fn test_reroot_and_clear_walk_and_scan_on_seeded_trees_leave_equal_pools() {
             let to = target(pool, kind, rnd(10));
             (search, to)
         };
+        // Each call asserts the outcome `expected` computes before it, so a
+        // case where both paths fail alike cannot pass unseen.
         let reroot = |pair: &mut (Mcts<Connect4, Masked>, u32)| {
+            let owed = expected(pair.0.pool(), Some(pair.1));
             let handle = pair.0.pool().handle_of(pair.1);
-            pair.0.pool_mut().reroot(handle)
+            let out = pair.0.pool_mut().reroot(handle);
+            assert_eq!(out, owed, "reroot, case {case}");
+            out
         };
+        let clear = |pair: &mut (Mcts<Connect4, Masked>, u32)| {
+            let owed = expected(pair.0.pool(), None);
+            let out = pair.0.pool_mut().clear();
+            assert_eq!(out, owed, "clear, case {case}");
+            out
+        };
+        // Held is legitimate here (the case may hold a node the call would
+        // free); `reroot` and `clear` assert the exact outcome.
         check(make, pair_pool, reroot);
-        check(make, pair_pool, |pair| pair.0.pool_mut().clear());
+        check(make, pair_pool, clear);
         // Tree reuse: a first reroot or clear, a further call, then reroot
         // and clear again, each step along the same forced path.
         for first_clear in [false, true] {
             let chained = |second_clear: bool| {
                 move |pair: &mut (Mcts<Connect4, Masked>, u32)| {
                     let first = if first_clear {
-                        pair.0.pool_mut().clear()
+                        clear(pair)
                     } else {
                         reroot(pair)
                     };
                     pair.0.run(&mut Scripted::good()).unwrap();
-                    let pool = pair.0.pool();
-                    let again = pool.handle_of(target(pool, kind, rnd(11)));
+                    pair.1 = target(pair.0.pool(), kind, rnd(11));
                     let second = if second_clear {
-                        pair.0.pool_mut().clear()
+                        clear(pair)
                     } else {
-                        pair.0.pool_mut().reroot(again)
+                        reroot(pair)
                     };
                     (first, second)
                 }
             };
-            check(make, pair_pool, chained(false));
-            check(make, pair_pool, chained(true));
+            for second_clear in [false, true] {
+                let (_, second) = same(make, pair_pool, chained(second_clear));
+                oks += u32::from(second.is_ok());
+            }
         }
     }
+    // Second-stage calls (64 cases, 2 first calls, 2 second calls) that
+    // returned Ok, as these seeds give: the walk frees on that many.
+    assert_eq!(oks, SEEDED_OKS, "second-stage Ok calls of 256");
 }
 
 #[test]
@@ -216,8 +235,11 @@ fn test_reroot_and_clear_walk_and_scan_after_evictions_and_a_rollback_leave_equa
             let h = s.handle_of(t);
             m.pool_mut().reroot(h)
         };
-        check(|| evicted(edges), pool_of, child);
-        check(|| evicted(edges), pool_of, |m| m.pool_mut().clear());
+        assert_eq!(same(|| evicted(edges), pool_of, child), Ok(()));
+        assert_eq!(
+            same(|| evicted(edges), pool_of, |m| m.pool_mut().clear()),
+            Ok(())
+        );
     }
     for lists in [false, true] {
         let make = || {
@@ -229,12 +251,13 @@ fn test_reroot_and_clear_walk_and_scan_after_evictions_and_a_rollback_leave_equa
             assert!(m.run(&mut failing).is_err(), "the call rolls back");
             m
         };
-        check(make, pool_of, |m| {
+        let rerooted = same(make, pool_of, |m| {
             let s = m.pool();
             let h = s.handle_of(target(s, 2, 1));
             m.pool_mut().reroot(h)
         });
-        check(make, pool_of, |m| m.pool_mut().clear());
+        assert_eq!(rerooted, Ok(()));
+        assert_eq!(same(make, pool_of, |m| m.pool_mut().clear()), Ok(()));
     }
 }
 
@@ -272,12 +295,13 @@ fn test_reroot_and_clear_walk_and_scan_on_a_stacked_root_leave_equal_pools() {
         m.run(&mut Scripted::good()).unwrap();
         m
     };
-    check(make, pool_of, |m| {
+    let rerooted = same(make, pool_of, |m| {
         let s = m.pool();
         let h = s.handle_of(target(s, 1, 2));
         m.pool_mut().reroot(h)
     });
-    check(make, pool_of, |m| m.pool_mut().clear());
+    assert_eq!(rerooted, Ok(()));
+    assert_eq!(same(make, pool_of, |m| m.pool_mut().clear()), Ok(()));
 }
 
 #[test]
@@ -331,19 +355,21 @@ fn test_reroot_walk_to_the_root_frees_nothing_and_to_a_leaf_frees_the_rest() {
         let m = make();
         live(m.pool()).len()
     };
-    check(make, pool_of, |m| {
+    let out = same(make, pool_of, |m| {
         let r = m.pool().root();
         let out = m.pool_mut().reroot(r);
         assert_eq!(live(m.pool()).len(), before, "reroot to the root freed");
         out
     });
-    check(make, pool_of, |m| {
+    assert_eq!(out, Ok(()));
+    let out = same(make, pool_of, |m| {
         let s = m.pool();
         let h = s.handle_of(target(s, 3, 0));
         let out = m.pool_mut().reroot(h);
         assert_eq!(live(m.pool()).len(), 1, "reroot to a leaf kept more");
         out
     });
+    assert_eq!(out, Ok(()));
 }
 
 #[test]
@@ -381,6 +407,18 @@ fn test_reroot_walk_with_a_hold_inside_the_kept_subtree_succeeds() {
 }
 
 /// The slots of `top`'s subtree, `top` first.
+/// The outcome `reroot(top)` (`Some(top)`) or `clear` (`None`) owes on
+/// `pool`, computed apart from both paths: `Held` with the smallest held
+/// live slot that the call would free, else `Ok`.
+fn expected(pool: &C4, top: Option<u32>) -> Result<(), SearchError> {
+    let kept = top.map_or_else(|| vec![pool.root], |t| subtree(pool, t));
+    live(pool)
+        .into_iter()
+        .filter(|slot| !kept.contains(slot) && pool.nodes[*slot as usize].holds > 0)
+        .min()
+        .map_or(Ok(()), |slot| Err(SearchError::Held { slot }))
+}
+
 fn subtree(pool: &C4, top: u32) -> Vec<u32> {
     let mut inside = vec![top];
     let mut next = 0;
@@ -451,7 +489,7 @@ fn retired_leaf() -> (Mcts<Connect4, Masked>, u32, u32) {
 
 #[test]
 fn test_reroot_and_clear_walk_with_a_retired_slot_do_not_free_it() {
-    check(retired_leaf, triple_pool, |triple| {
+    let out = same(retired_leaf, triple_pool, |triple| {
         let handle = triple.0.pool().handle_of(triple.1);
         let result = triple.0.pool_mut().reroot(handle);
         assert!(
@@ -460,7 +498,8 @@ fn test_reroot_and_clear_walk_with_a_retired_slot_do_not_free_it() {
         );
         result
     });
-    check(retired_leaf, triple_pool, |triple| {
+    assert_eq!(out, Ok(()));
+    let out = same(retired_leaf, triple_pool, |triple| {
         let result = triple.0.pool_mut().clear();
         assert!(
             !triple.0.pool().free.contains(&triple.2),
@@ -468,6 +507,7 @@ fn test_reroot_and_clear_walk_with_a_retired_slot_do_not_free_it() {
         );
         result
     });
+    assert_eq!(out, Ok(()));
 }
 
 #[test]
@@ -478,6 +518,8 @@ fn test_reroot_and_clear_walk_and_scan_then_a_run_give_equal_searches() {
         m.root_visits(&mut v);
         v
     };
+    // The result is the root's visit counts after a run (both calls
+    // unwrap their Ok), compared inside `check`.
     check(
         || grown(1_024, true, 2),
         pool_of,
@@ -488,6 +530,8 @@ fn test_reroot_and_clear_walk_and_scan_then_a_run_give_equal_searches() {
             visits(m)
         },
     );
+    // The result is the root's visit counts after a run (both calls
+    // unwrap their Ok), compared inside `check`.
     check(
         || grown(1_024, true, 2),
         pool_of,
