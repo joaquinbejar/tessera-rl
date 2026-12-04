@@ -283,7 +283,7 @@ class TesseraPufferEnv(pufferlib.PufferEnv):
         probe = make(env_id, **{**probe_args, "workers": 0})
         try:
             layout = probe._native.layout()
-            if layout["action_bounds"] is not None:
+            if layout.get("action_continuous") or layout["action_bounds"] is not None:
                 raise _native.ArgumentError(f"{env_id} has continuous actions; the PufferLib adapter is discrete only")
             nvec = tuple(layout["action_nvec"])
             _check_heads(env_id, nvec, layout["mask_heads"])

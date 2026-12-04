@@ -95,7 +95,7 @@ static METHODS: MethodTable<GroupBody> = MethodTable::new(&[
         c"set_active($self, i, flag, /)\n--\n\nset_active(i, flag: bool): whether slot i takes part in the next call.",
     ),
     MethodRow::varargs::<ActiveM>(c"active", c"active($self, i, /)\n--\n\nactive(i) -> bool"),
-    MethodRow::varargs::<RunM>(c"run", c"run($self, evaluator, /)\n--\n\nrun(evaluator): one group call (all or nothing)."),
+    MethodRow::varargs::<RunM>(c"run", c"run($self, evaluator, hashes=True, /)\n--\n\nrun(evaluator, hashes=True): one group call (all or nothing); with hashes=False the evaluator gets None for the leaf hashes."),
     MethodRow::varargs::<RootVisitsM>(
         c"root_visits",
         c"root_visits($self, i, /)\n--\n\nroot_visits(i): slot i's root visit counts.",
@@ -131,5 +131,5 @@ impl FunctionKw for MakeSearchGroup {
 /// The module-level constructor, for the module's function table.
 pub(super) const MAKER: FunctionRow = FunctionRow::kw::<MakeSearchGroup>(
     c"make_search_group",
-    c"make_search_group($module, *, trees, slot_options=None, env_id=None, capacity=None, batch=None, eviction=None, c_puct=None, fpu=None, virtual_loss=None, batch_size=None, simulations=None, noise_alpha=None, noise_epsilon=None, seed=None, root=None, gumbel_m=None, c_visit=None, c_scale=None, value=None, discount=None)\n--\n\nmake_search_group(trees, slot_options=None, **search_options) -> SearchGroup",
+    c"make_search_group($module, *, trees, slot_options=None, env_id=None, capacity=None, batch=None, eviction=None, edge_capacity=None, c_puct=None, fpu=None, virtual_loss=None, batch_size=None, simulations=None, noise_alpha=None, noise_epsilon=None, seed=None, root=None, gumbel_m=None, c_visit=None, c_scale=None, value=None, discount=None)\n--\n\nmake_search_group(trees, slot_options=None, **search_options) -> SearchGroup",
 );

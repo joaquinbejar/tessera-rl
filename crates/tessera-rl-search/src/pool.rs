@@ -20,6 +20,7 @@ use tessera_rl_engine::{
 };
 use tessera_rl_num::identity::Seed;
 
+use crate::block_cursor::BlockCursor;
 use crate::error::SearchError;
 use crate::handle::{EdgeStats, NodeHandle};
 use crate::options::{Eviction, SearchOptions};
@@ -76,6 +77,10 @@ pub(crate) fn fill_legal(
 
 /// One node slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "four independent node flags; packing them gains no size (#849: the node stays 40 bytes)"
+)]
 pub(crate) struct Node {
     /// The parent slot, `NONE` for the root.
     pub(crate) parent: u32,
@@ -90,6 +95,24 @@ pub(crate) struct Node {
     pub(crate) live: bool,
     /// The step that made the node ended the episode.
     pub(crate) terminal: bool,
+    /// Edges in the node's block: its legal joints at creation, ascending
+    /// (ADR-0104 decisions 1 and 2, ADR-0106). 0 for a terminal or free
+    /// node.
+    pub(crate) len: u32,
+    /// The node's priors were written (ADR-0104 decision 3 as amended by
+    /// ADR-0106): only then do its block's edges count as legal.
+    pub(crate) evaluated: bool,
+    /// The index of the edge leading here in the parent's block, so path
+    /// walks index the arena directly (#825); 0 for a root.
+    pub(crate) parent_k: u32,
+    /// The block's first arena entry under an edge capacity (ADR-0107
+    /// decision 3); `NONE` without a block, unused with slot regions.
+    pub(crate) first: u32,
+    /// Made in the journaled call that `alloc` dates (#849): its slot (slot
+    /// regions) or block (an edge capacity) was free when that call began,
+    /// so a rollback leaves its edges dead and their writes need no journal
+    /// entries. Meaningful only while `alloc >= Journal::next_alloc`.
+    pub(crate) fresh: bool,
 }
 
 impl Node {
@@ -101,15 +124,19 @@ impl Node {
         holds: 0,
         live: false,
         terminal: false,
+        len: 0,
+        evaluated: false,
+        parent_k: 0,
+        first: NONE,
+        fresh: false,
     };
 }
 
-/// One edge: a parent's action.
+/// One edge: a legal action of its node (the joint index is kept apart,
+/// in `SearchPool::edge_actions`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Edge {
     pub(crate) child: u32,
-    /// The parent's mask allowed the action when its priors were set.
-    pub(crate) legal: bool,
     pub(crate) visits: u32,
     pub(crate) virtual_loss: u32,
     pub(crate) value: f64,
@@ -119,7 +146,6 @@ pub(crate) struct Edge {
 impl Edge {
     pub(crate) const EMPTY: Self = Self {
         child: NONE,
-        legal: false,
         visits: 0,
         virtual_loss: 0,
         value: 0.0,
@@ -135,6 +161,10 @@ pub(crate) struct Planned {
     /// The agent whose action the step takes; `None` at a node where the
     /// searcher is not acting (ADR-0093 decision 4: one edge, joint 0).
     pub(crate) agent: Option<usize>,
+    /// The child's block under an edge capacity, reserved by `stage`
+    /// (ADR-0107 plan D3), and whether it is fresh (no journal entries).
+    pub(crate) first: Option<u32>,
+    pub(crate) block_fresh: bool,
 }
 
 /// A bounded tree of environment records for search (ADR-0043).
@@ -152,7 +182,19 @@ pub(crate) struct Planned {
 pub struct SearchPool<E: Environment, M: MaskProvider<E>> {
     pub(crate) records: Vec<Record<E>>,
     pub(crate) nodes: Vec<Node>,
+    /// The edge arena (ADR-0104): node slot `s` owns entries
+    /// `[s * J, s * J + len)`, its legal joints in ascending order. With
+    /// `edge_capacity` unset (the only sizing before #826) each slot's
+    /// region has room for all `J` joints, so a block never fails to fit.
     pub(crate) edges: Vec<Edge>,
+    /// The joint index of each arena entry, parallel to `edges`.
+    pub(crate) edge_actions: Vec<u32>,
+    /// The block allocator of an explicit `edge_capacity` (ADR-0104
+    /// decisions 4 to 6, ADR-0107); `None` keeps the slot regions.
+    pub(crate) lists: Option<crate::arena::Lists>,
+    /// The root's legal row, computed by a scratch restore before the
+    /// root is set (ADR-0106 decision 1); `J` entries.
+    pub(crate) root_legal: Vec<bool>,
     /// Rewards of the step that made each node, `[capacity, agents]`.
     pub(crate) rewards: Vec<f32>,
     /// Free slots; the next allocation pops the last.
@@ -184,7 +226,19 @@ pub struct SearchPool<E: Environment, M: MaskProvider<E>> {
     pub(crate) protected: Vec<bool>,
     pub(crate) doomed: Vec<bool>,
     pub(crate) stack: Vec<u32>,
+    /// Eviction roots, and the slots of the root's tree that
+    /// `replace_root`'s walk collects (#872); `capacity` entries. It may
+    /// hold the last plan between calls: every use starts from a clear.
     pub(crate) evict_roots: Vec<u32>,
+    /// Scratch heap storage of eviction planning, `capacity` entries.
+    pub(crate) evict_order: Vec<core::cmp::Reverse<(u64, u32)>>,
+    /// Test only: plans by victims chosen, `[0, 1, 2, 3+]` (#823).
+    #[cfg(test)]
+    pub(crate) victim_hist: [u64; 4],
+    /// Test only: the path `replace_root` takes, instead of the guard's
+    /// choice (#872).
+    #[cfg(test)]
+    pub(crate) force_root_path: Option<RootPath>,
     pub(crate) planned: Vec<Planned>,
     pub(crate) act_buf: Vec<i32>,
     /// The stepped children's records, taken before the commit.
@@ -203,12 +257,73 @@ pub struct SearchPool<E: Environment, M: MaskProvider<E>> {
     pub(crate) stacks: crate::stacks::Stacks,
 }
 
+/// The joint's mask offsets must be the scratch pool's (SPEC 11.3).
+fn check_mask_offsets<E: Environment, M: MaskProvider<E>>(
+    scratch: &EnvPool<E, M>,
+    joint: &JointHeads,
+    heads: usize,
+) -> Result<(), SearchError> {
+    if M::ENABLED
+        && (0..heads).any(|h| scratch.mask_head_shape(h).map(|m| m.offset) != joint.mask_offset(h))
+    {
+        return Err(SearchError::UnsupportedActions);
+    }
+    Ok(())
+}
+
+/// An explicit `edge_capacity` must hold the root's block and leave
+/// `NONE` reserved (ADR-0104 decision 5).
+fn check_edge_capacity(
+    edge_capacity: Option<NonZeroU32>,
+    actions: u32,
+) -> Result<Option<u32>, SearchError> {
+    match edge_capacity {
+        None => Ok(None),
+        Some(e) if e.get() < actions || e.get() == NONE => Err(SearchError::EdgeCapacity {
+            requested: e.get(),
+            min: actions,
+            max: NONE - 1,
+        }),
+        Some(e) => Ok(Some(e.get())),
+    }
+}
+
 fn options_error(option: &'static str, reason: &'static str) -> SearchError {
     SearchError::Options { option, reason }
 }
 
 fn idx(v: u32) -> usize {
     usize::try_from(v).unwrap_or(usize::MAX)
+}
+
+/// How `replace_root` finds the slots it frees (#872).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RootPath {
+    /// A walk of the root's tree and a sort: `O(live log live)`.
+    Walk,
+    /// A scan of every slot: `O(capacity)`, sequential.
+    Scan,
+}
+
+/// `replace_root` walks when the used slots (live plus retired, an upper
+/// bound on the live nodes) times this ratio stay below the capacity, and
+/// scans otherwise. Measured by the #872 p2 probe: the walk wins at 16x
+/// the tree on trees of 257 and 16 385 nodes, while at 8x it lost on the
+/// larger tree.
+pub(crate) const WALK_RATIO: u64 = 16;
+
+/// The path for a pool of `capacity` slots with `free` of them free. Wide
+/// arithmetic: no overflow near `u32::MAX`.
+#[must_use]
+pub(crate) fn root_path(capacity: u32, free: usize) -> RootPath {
+    let walked = u64::try_from(free)
+        .ok()
+        .and_then(|f| u64::from(capacity).checked_sub(f))
+        .and_then(|used| used.checked_mul(WALK_RATIO));
+    match walked {
+        Some(w) if w < u64::from(capacity) => RootPath::Walk,
+        _ => RootPath::Scan,
+    }
 }
 
 impl<E, M> SearchPool<E, M>
@@ -220,10 +335,11 @@ where
         >,
     M: MaskProvider<E>,
 {
-    /// Bytes of node storage per slot: the record, the node, one edge per
-    /// action and one reward per agent, twice (the tree and its rollback
-    /// journal, which holds at most one copy of each), plus the per-call
-    /// flags.
+    /// Bytes of node storage per slot: the record, the node and one reward
+    /// per agent, twice (the tree and its rollback journal, which holds at
+    /// most one copy of each); one arena entry per action with its journal
+    /// copy (ADR-0104); the per-call flags and the eviction planner's heap
+    /// entry (#823).
     #[must_use]
     pub fn bytes_per_node(actions: u32) -> u64 {
         Self::bytes_per_node_with(actions, 0)
@@ -234,14 +350,30 @@ where
     /// them, twice (the tree and the journal).
     #[must_use]
     pub fn bytes_per_node_with(actions: u32, stack_bytes: usize) -> u64 {
+        // Per joint: the arena entry (edge and joint index), and in the
+        // journal its saved copies with their arena positions (ADR-0104
+        // decision 5 with `edge_capacity` unset: `J` entries per node).
+        let per_joint = size_of::<Edge>()
+            + size_of::<u32>()
+            + size_of::<(usize, Edge)>()
+            + size_of::<(usize, u32)>();
         let once = stack_bytes
             + size_of::<Record<E>>()
             + size_of::<Node>()
             + size_of::<u32>()
-            + idx(actions).saturating_mul(size_of::<Edge>() + size_of::<usize>())
             + E::MAX_AGENTS.saturating_mul(size_of::<f32>());
-        let flags = 3 + idx(actions);
-        u64::try_from(once.saturating_mul(2).saturating_add(flags)).unwrap_or(u64::MAX)
+        // The journal's per-entry saved flags: node, protected, doomed,
+        // and one per edge and per joint index.
+        let flags = 3 + 2 * idx(actions);
+        // Plan scratch, not journalled: counted once.
+        let heap = size_of::<core::cmp::Reverse<(u64, u32)>>();
+        u64::try_from(
+            once.saturating_mul(2)
+                .saturating_add(idx(actions).saturating_mul(per_joint))
+                .saturating_add(flags)
+                .saturating_add(heap),
+        )
+        .unwrap_or(u64::MAX)
     }
 
     /// A pool rooted at `root`, a record of an instance with config `cfg`.
@@ -267,6 +399,7 @@ where
         }
         let mut pool = Self::build_pool(cfg, options, root, &[], build)?;
         pool.resolve_searcher(root, options.searcher, None, false)?;
+        pool.attach_root_block(root)?;
         Ok(pool)
     }
 
@@ -291,6 +424,7 @@ where
         }
         let mut pool = Self::build_pool(cfg, options, root, root_bytes, build)?;
         pool.resolve_searcher(root, options.searcher, None, false)?;
+        pool.attach_root_block(root)?;
         Ok(pool)
     }
 
@@ -323,13 +457,7 @@ where
         };
         let mut scratch = build(cfg, pool_options)?;
         refuse_privileged(&scratch)?;
-        // The joint's mask offsets are the scratch pool's (SPEC 11.3).
-        if M::ENABLED
-            && (0..heads)
-                .any(|h| scratch.mask_head_shape(h).map(|m| m.offset) != joint.mask_offset(h))
-        {
-            return Err(SearchError::UnsupportedActions);
-        }
+        check_mask_offsets(&scratch, &joint, heads)?;
         // The scratch pool never learns statistics (ADR-0078 item 7.2).
         scratch.freeze_normalization(true);
         let stack = scratch.transform_state_bytes();
@@ -339,15 +467,7 @@ where
                 found: root_bytes.len(),
             });
         }
-        let per_node = Self::bytes_per_node_with(actions, stack);
-        let bytes = per_node.saturating_mul(u64::from(capacity));
-        if bytes > options.budget_bytes {
-            return Err(SearchError::Budget {
-                bytes,
-                per_node,
-                budget: options.budget_bytes,
-            });
-        }
+        let edge_capacity = Self::check_budget(&options, actions, stack)?;
         scratch.reset_all(Reseed::Keep)?;
         let cap = idx(capacity);
         let agents = E::MAX_AGENTS;
@@ -362,13 +482,17 @@ where
             .ok()
             .and_then(|s| crate::obs_layout::observation_layout(&s))
             .unwrap_or_default();
+        let entries = edge_capacity.map_or(cap.saturating_mul(idx(actions)), idx);
         let mut pool = Self {
             obs_row_bytes,
             obs_leaves,
             obs_sets,
             records: vec![*root; cap],
             nodes: vec![Node::FREE; cap],
-            edges: vec![Edge::EMPTY; cap.saturating_mul(idx(actions))],
+            edges: vec![Edge::EMPTY; entries],
+            edge_actions: vec![0; entries],
+            lists: edge_capacity.map(|e| crate::arena::Lists::new(e, actions)),
+            root_legal: vec![false; idx(actions)],
             rewards: vec![0.0; cap.saturating_mul(agents)],
             free: (0..capacity).rev().collect(),
             root: NONE,
@@ -387,6 +511,11 @@ where
             doomed: vec![false; cap],
             stack: Vec::with_capacity(cap),
             evict_roots: Vec::with_capacity(cap),
+            evict_order: Vec::with_capacity(cap),
+            #[cfg(test)]
+            victim_hist: [0; 4],
+            #[cfg(test)]
+            force_root_path: None,
             planned: Vec::with_capacity(idx(batch)),
             act_buf: vec![0; idx(batch).saturating_mul(agents).saturating_mul(heads)],
             child_records: vec![*root; idx(batch)],
@@ -394,11 +523,12 @@ where
             child_terminal: vec![false; idx(batch)],
             child_rewards: vec![0.0; idx(batch).saturating_mul(agents)],
             child_masks: vec![true; idx(batch).saturating_mul(idx(actions))],
-            journal: crate::journal::Journal::new(cap, cap.saturating_mul(idx(actions)), agents),
+            journal: crate::journal::Journal::new(cap, entries, agents),
             mode: crate::determinize::RootMode::Full,
             stacks: crate::stacks::Stacks::new(stack, cap, idx(batch)),
         };
         pool.journal.reserve_stacks(stack.saturating_mul(cap));
+        pool.reserve_list_journal();
         pool.replace_root(root)?;
         pool.stacks.set_slot(idx(pool.root), root_bytes);
         Ok(pool)
@@ -438,7 +568,7 @@ where
     }
 
     /// Live nodes, the root included. It scans every slot (`O(capacity)`):
-    /// for tests and reports, not for the hot path.
+    /// for tests, reports and debug checks, not for the hot path.
     #[must_use]
     pub fn live_nodes(&self) -> usize {
         self.nodes.iter().filter(|n| n.live).count()
@@ -453,6 +583,7 @@ where
         }
     }
 
+    #[inline]
     pub(crate) fn node(&self, slot: u32) -> Option<&Node> {
         self.nodes.get(idx(slot))
     }
@@ -462,29 +593,328 @@ where
         self.nodes.get_mut(idx(slot))
     }
 
-    pub(crate) fn edge_index(&self, slot: u32, action: u32) -> usize {
-        idx(slot)
-            .saturating_mul(idx(self.actions))
-            .saturating_add(idx(action))
+    /// Bytes `SearchPool::new` charges against the budget for `capacity`
+    /// node slots with `J = actions` (ADR-0104 decision 5, ADR-0107). With
+    /// `edge_capacity` unset, `capacity * bytes_per_node_with(actions,
+    /// stack_bytes)`; with it, the nodes without edges, plus per arena
+    /// entry the edge, its joint index, their journal copies and saved
+    /// flags, plus the free-list heads, their epochs and the bitmap with
+    /// their journal copies and flags.
+    #[must_use]
+    pub fn bytes_with_edges(
+        capacity: u32,
+        actions: u32,
+        edge_capacity: Option<NonZeroU32>,
+        stack_bytes: usize,
+    ) -> u64 {
+        let Some(entries) = edge_capacity else {
+            return Self::bytes_per_node_with(actions, stack_bytes)
+                .saturating_mul(u64::from(capacity));
+        };
+        let nodes = Self::bytes_per_node_with(0, stack_bytes).saturating_mul(u64::from(capacity));
+        let per_entry = size_of::<Edge>()
+            + size_of::<u32>()
+            + size_of::<(usize, Edge)>()
+            + size_of::<(usize, u32)>()
+            + 2;
+        let heads = idx(actions).saturating_add(1);
+        let words = heads.div_ceil(64);
+        let per_head = 2 * size_of::<u32>() + size_of::<(usize, u32, u32)>() + 1;
+        let per_word = size_of::<u64>() + size_of::<(usize, u64)>() + 1;
+        let lists = heads
+            .saturating_mul(per_head)
+            .saturating_add(words.saturating_mul(per_word));
+        let arena = idx(entries.get())
+            .saturating_mul(per_entry)
+            .saturating_add(lists);
+        nodes.saturating_add(u64::try_from(arena).unwrap_or(u64::MAX))
     }
 
+    /// The edge arena's size when the pool was built with an
+    /// `edge_capacity` (ADR-0107); `None` with slot regions.
+    #[must_use]
+    pub fn edge_capacity(&self) -> Option<NonZeroU32> {
+        self.lists
+            .as_ref()
+            .and_then(|l| NonZeroU32::new(l.capacity))
+    }
+
+    /// Checks the edge capacity and the budget of `options` for `J =
+    /// actions` and `stack` bytes of frame stacks; returns the edge
+    /// capacity.
+    ///
+    /// # Errors
+    ///
+    /// [`SearchError::EdgeCapacity`] or [`SearchError::Budget`].
+    fn check_budget(
+        options: &SearchOptions,
+        actions: u32,
+        stack: usize,
+    ) -> Result<Option<u32>, SearchError> {
+        let edge_capacity = check_edge_capacity(options.edge_capacity, actions)?;
+        // With an edge capacity the edges are charged per arena entry.
+        let joints = if edge_capacity.is_some() { 0 } else { actions };
+        let per_node = Self::bytes_per_node_with(joints, stack);
+        let bytes = Self::bytes_with_edges(
+            options.capacity.get(),
+            actions,
+            options.edge_capacity,
+            stack,
+        );
+        if bytes > options.budget_bytes {
+            return Err(SearchError::Budget {
+                bytes,
+                per_node,
+                budget: options.budget_bytes,
+            });
+        }
+        Ok(edge_capacity)
+    }
+
+    /// The first arena entry of `slot`'s block: its region's start with
+    /// slot regions, the node's `first` with an edge capacity (ADR-0107).
+    #[inline]
+    pub(crate) fn block_base(&self, slot: u32) -> usize {
+        if self.lists.is_some() {
+            return self.node(slot).map_or(usize::MAX, |n| idx(n.first));
+        }
+        idx(slot).saturating_mul(idx(self.actions))
+    }
+
+    /// The arena range of `slot`'s block (empty without one): one node
+    /// read, the layout checked once.
+    #[inline]
+    pub(crate) fn block_range(&self, slot: u32) -> core::ops::Range<usize> {
+        let Some(n) = self.node(slot) else {
+            return 0..0;
+        };
+        let base = if self.lists.is_none() {
+            idx(slot).saturating_mul(idx(self.actions))
+        } else {
+            idx(n.first)
+        };
+        base..base.saturating_add(idx(n.len))
+    }
+
+    /// `slot`'s block: its legal joints, ascending, and their edges.
+    #[inline]
+    pub(crate) fn block(&self, slot: u32) -> (&[u32], &[Edge]) {
+        let r = self.block_range(slot);
+        (
+            self.edge_actions.get(r.clone()).unwrap_or(&[]),
+            self.edges.get(r).unwrap_or(&[]),
+        )
+    }
+
+    /// The arena entry of edge `(slot, action)`, if the action is in the
+    /// node's block.
+    #[inline]
+    ///
+    /// A block that holds every joint (`len == J`) holds `0..J`, so its
+    /// entry is `base + action` with no search (#849); any other block is
+    /// searched (its actions are ascending, ADR-0106).
+    pub(crate) fn edge_pos(&self, slot: u32, action: u32) -> Option<usize> {
+        let r = self.block_range(slot);
+        if r.len() == idx(self.actions) {
+            let i = r.start.checked_add(idx(action)).filter(|&i| i < r.end)?;
+            debug_assert_eq!(
+                self.edge_actions.get(i),
+                Some(&action),
+                "a full block holds every joint in order"
+            );
+            return Some(i);
+        }
+        let actions = self.edge_actions.get(r.clone())?;
+        actions
+            .binary_search(&action)
+            .ok()
+            .map(|k| r.start.saturating_add(k))
+    }
+
+    /// A lookup by action over `slot`'s block, cheap for ascending queries
+    /// (the root loops, #849).
+    #[inline]
+    pub(crate) fn cursor(&self, slot: u32) -> BlockCursor<'_> {
+        let (actions, edges) = self.block(slot);
+        BlockCursor::new(actions, edges)
+    }
+
+    #[inline]
     pub(crate) fn edge(&self, slot: u32, action: u32) -> Option<&Edge> {
-        self.edges.get(self.edge_index(slot, action))
+        self.edge_pos(slot, action).and_then(|i| self.edges.get(i))
     }
 
+    #[inline]
     pub(crate) fn edge_mut(&mut self, slot: u32, action: u32) -> Option<&mut Edge> {
-        let i = self.edge_index(slot, action);
+        let i = self.edge_pos(slot, action)?;
         self.touch_edge(i);
         self.edges.get_mut(i)
     }
 
-    /// Resets every edge of `slot`.
-    fn clear_edges(&mut self, slot: u32) {
-        for a in 0..self.actions {
-            if let Some(e) = self.edge_mut(slot, a) {
+    /// The edge at arena position `i`, journalled before the write.
+    #[inline]
+    pub(crate) fn edge_at_mut(&mut self, i: usize) -> Option<&mut Edge> {
+        self.touch_edge(i);
+        self.edges.get_mut(i)
+    }
+
+    /// The arena position of edge `(slot, action)` on a path walk: from
+    /// `from`'s `parent_k` when `from` is `slot`'s child through it (no
+    /// search), else by searching `slot`'s block.
+    #[inline]
+    pub(crate) fn path_pos(&self, slot: u32, action: u32, from: u32) -> Option<usize> {
+        match self.node(from) {
+            Some(n) if n.live && n.parent == slot && n.action == action => {
+                Some(self.block_base(slot).saturating_add(idx(n.parent_k)))
+            }
+            _ => self.edge_pos(slot, action),
+        }
+    }
+
+    /// Takes the legal row of `J` flags out of its buffer: the root's
+    /// (`child_row` `None`) or staged child row `row`, with the buffer it
+    /// came from, so the caller can write the arena while reading it and
+    /// put it back with [`Self::put_row`] (an O(1) move, no allocation).
+    fn take_row(&mut self, child_row: Option<usize>) -> (Vec<bool>, core::ops::Range<usize>) {
+        let width = idx(self.actions);
+        match child_row {
+            None => (core::mem::take(&mut self.root_legal), 0..width),
+            Some(row) => {
+                let from = row.saturating_mul(width);
+                (
+                    core::mem::take(&mut self.child_masks),
+                    from..from.saturating_add(width),
+                )
+            }
+        }
+    }
+
+    /// Returns a row buffer taken by [`Self::take_row`].
+    fn put_row(&mut self, child_row: Option<usize>, buf: Vec<bool>) {
+        match child_row {
+            None => self.root_legal = buf,
+            Some(_) => self.child_masks = buf,
+        }
+    }
+
+    /// The legal joints in a row: the length of its block.
+    pub(crate) fn row_len(&self, child_row: Option<usize>) -> u32 {
+        let width = idx(self.actions);
+        let row = match child_row {
+            None => self.root_legal.get(..width),
+            Some(row) => {
+                let from = row.saturating_mul(width);
+                self.child_masks.get(from..from.saturating_add(width))
+            }
+        };
+        let n = row.map_or(0, |r| r.iter().filter(|&&legal| legal).count());
+        u32::try_from(n).unwrap_or(0)
+    }
+
+    /// Writes `slot`'s block from a legal row of `J` flags (ADR-0106): the
+    /// root's (`root_legal`) or a staged child's (`child_masks` row
+    /// `row`). The entries are journalled when `journal` is set: a slot
+    /// that was free when the call began needs none (`free_pop_fresh`).
+    /// The node is left unevaluated.
+    ///
+    /// With an edge capacity the block goes at `reserved` (a staged
+    /// child's, allocated by `stage`), or, for a root (`reserved` `None`),
+    /// the node's old block is freed and a new one allocated; a root's
+    /// block always fits, since the tree holds only the root then and the
+    /// arena has at least `J` entries (ADR-0104 decision 5).
+    pub(crate) fn set_block(
+        &mut self,
+        slot: u32,
+        child_row: Option<usize>,
+        journal: bool,
+        reserved: Option<u32>,
+    ) {
+        let mut journal = journal;
+        let base = if self.lists.is_none() {
+            self.block_base(slot)
+        } else {
+            let first = if let Some(first) = reserved {
+                first
+            } else {
+                if let Some(&Node { first, len, .. }) = self.node(slot) {
+                    self.free_block(first, len);
+                }
+                let len = self.row_len(child_row);
+                let got = self.alloc_block(len);
+                debug_assert!(got.is_some(), "a root's block always fits");
+                let (first, fresh) = got.unwrap_or((NONE, false));
+                journal = journal && !fresh;
+                first
+            };
+            if let Some(n) = self.node_mut(slot) {
+                n.first = first;
+            }
+            idx(first)
+        };
+        let (buf, range) = self.take_row(child_row);
+        let row = buf.get(range).unwrap_or(&[]);
+        let mut len = 0usize;
+        for (a, _) in (0u32..).zip(row).filter(|&(_, &legal)| legal) {
+            let i = base.saturating_add(len);
+            if journal {
+                self.touch_edge(i);
+                self.touch_action(i);
+            }
+            if let Some(e) = self.edges.get_mut(i) {
+                *e = Edge::EMPTY;
+            }
+            if let Some(x) = self.edge_actions.get_mut(i) {
+                *x = a;
+            }
+            len += 1;
+        }
+        self.put_row(child_row, buf);
+        if let Some(n) = self.node_mut(slot) {
+            n.len = u32::try_from(len).unwrap_or(0);
+            n.evaluated = false;
+        }
+    }
+
+    /// Resets the edges of `slot`'s block and marks it unevaluated (its
+    /// legal joints are kept).
+    fn clear_block(&mut self, slot: u32) {
+        for i in self.block_range(slot) {
+            self.touch_edge(i);
+            if let Some(e) = self.edges.get_mut(i) {
                 *e = Edge::EMPTY;
             }
         }
+        if let Some(n) = self.node_mut(slot) {
+            n.evaluated = false;
+        }
+    }
+
+    /// Computes `root_legal` for `record` (ADR-0106 decision 1): one
+    /// scratch restore of the record into every load row, then the legal
+    /// joints of its actor. A terminal record has none. Changes no tree
+    /// state, so callers run it before any tree change.
+    ///
+    /// # Errors
+    ///
+    /// A scratch pool error.
+    pub(crate) fn compute_root_legal(&mut self, record: &Record<E>) -> Result<(), SearchError> {
+        self.root_legal.fill(false);
+        if record.header().engine().pending_reset.get() {
+            return Ok(());
+        }
+        self.load_records.fill(*record);
+        self.restore_rows()?;
+        let actor = self.actor(record);
+        let masks = self.scratch.outputs()?.masks();
+        let width = self.joint.mask_len();
+        Self::legal_at(
+            &self.joint,
+            &actor,
+            masks,
+            |k| k * width,
+            &mut self.root_legal,
+        );
+        Ok(())
     }
 
     /// The live slot of `h`.
@@ -613,8 +1043,10 @@ where
     ///
     /// # Errors
     ///
-    /// A stale handle, an action out of range, a value that is not finite,
-    /// or a visit count that would overflow (nothing is changed).
+    /// A stale handle, an action out of range, an action that is not one
+    /// of the node's legal joints ([`SearchError::IllegalAction`], ADR-0106
+    /// decision 3), a value that is not finite, or a visit count that would
+    /// overflow (nothing is changed).
     pub fn add_visits(
         &mut self,
         h: NodeHandle,
@@ -637,18 +1069,25 @@ where
         if !value.is_finite() {
             return Err(SearchError::NonFiniteValue);
         }
-        let e = self
-            .edge_mut(slot, action)
-            .ok_or(SearchError::VisitsExhausted)?;
-        e.visits = e
-            .visits
+        // Only the node's legal joints have edges (ADR-0106 decision 3).
+        let i = self
+            .edge_pos(slot, action)
+            .ok_or(SearchError::IllegalAction { action })?;
+        let current = self.edges.get(i).map_or(0, |e| e.visits);
+        let next = current
             .checked_add(visits)
             .ok_or(SearchError::VisitsExhausted)?;
-        e.value += value;
+        self.touch_edge(i);
+        if let Some(e) = self.edges.get_mut(i) {
+            e.visits = next;
+            e.value += value;
+        }
         Ok(())
     }
 
-    /// Sets the priors of `h`'s edges, one per action.
+    /// Sets the priors of `h`'s edges, one per action (the values of joints
+    /// outside the node's block, its illegal joints, are ignored), and
+    /// marks the node evaluated.
     ///
     /// A primitive: it stores the values as given, without validation. The
     /// evaluator contract (no NaN or negative priors, a sum of 1 over all
@@ -667,12 +1106,35 @@ where
                 got: priors.len(),
             });
         }
-        for (a, &p) in (0u32..).zip(priors) {
-            if let Some(e) = self.edge_mut(slot, a) {
+        self.write_block_priors(slot, priors);
+        Ok(())
+    }
+
+    /// Writes `priors` (one per joint) into `slot`'s block and marks the
+    /// node evaluated: only the block's joints take a prior, mass
+    /// elsewhere is ignored (ADR-0104 decision 10).
+    pub(crate) fn write_block_priors(&mut self, slot: u32, priors: &[f64]) {
+        // A node made in this journaled call needs no edge entries: a
+        // rollback frees it with its block (#849, the rule of #848's
+        // `set_block` skip). `alloc >= next_alloc` (the counter at `begin`)
+        // confines the flag to that call, so a stale one is harmless.
+        let journal = !self.journal.on()
+            || !self
+                .node(slot)
+                .is_some_and(|n| n.fresh && n.alloc >= self.journal.next_alloc);
+        for i in self.block_range(slot) {
+            let a = self.edge_actions.get(i).copied().unwrap_or(0);
+            let p = priors.get(idx(a)).copied().unwrap_or(0.0);
+            if journal {
+                self.touch_edge(i);
+            }
+            if let Some(e) = self.edges.get_mut(i) {
                 e.prior = p;
             }
         }
-        Ok(())
+        if let Some(n) = self.node_mut(slot) {
+            n.evaluated = true;
+        }
     }
 
     /// Holds `h`: a held node, its subtree's holders and its ancestors are
@@ -704,17 +1166,30 @@ where
     /// it returns to the free list unless the generation is exhausted,
     /// which retires it.
     pub(crate) fn free_slot(&mut self, slot: u32) {
-        self.clear_edges(slot);
-        let Some(n) = self.node_mut(slot) else {
+        // `Node::FREE` has no block (`len` 0): the region's entries are
+        // dead until the slot gets a new one. With an edge capacity the
+        // block returns to its free list first.
+        let Some(&Node {
+            first,
+            len,
+            generation,
+            ..
+        }) = self.node(slot)
+        else {
             return;
         };
-        let retired = n.generation == u32::MAX;
-        *n = Node {
-            generation: n.generation.saturating_add(1),
-            ..Node::FREE
-        };
+        if self.lists.is_some() {
+            self.free_block(first, len);
+        }
+        let retired = generation == u32::MAX;
+        if let Some(n) = self.node_mut(slot) {
+            *n = Node {
+                generation: generation.saturating_add(1),
+                ..Node::FREE
+            };
+        }
         if !retired {
-            self.free.push(slot);
+            self.free_push(slot);
         }
     }
 
@@ -730,8 +1205,8 @@ where
         self.stack.clear();
         self.stack.push(top);
         while let Some(slot) = self.stack.pop() {
-            for a in 0..self.actions {
-                if let Some(&Edge { child, .. }) = self.edge(slot, a)
+            for i in self.block_range(slot) {
+                if let Some(&Edge { child, .. }) = self.edges.get(i)
                     && child != NONE
                 {
                     self.stack.push(child);
@@ -781,8 +1256,8 @@ where
             if let Some(flag) = self.protected.get_mut(idx(slot)) {
                 *flag = true;
             }
-            for a in 0..self.actions {
-                if let Some(&Edge { child, .. }) = self.edge(slot, a)
+            for i in self.block_range(slot) {
+                if let Some(&Edge { child, .. }) = self.edges.get(i)
                     && child != NONE
                 {
                     self.stack.push(child);
@@ -830,11 +1305,15 @@ where
             return Err(SearchError::Held { slot: held });
         }
         self.free_unprotected();
-        self.clear_edges(self.root);
+        self.clear_block(self.root);
         Ok(())
     }
 
     /// Replaces the whole tree by a new root.
+    ///
+    /// Cost: when fewer than a sixteenth of the slots are in use, a walk of the
+    /// tree (`O(live log live)`); otherwise a scan of every slot
+    /// (`O(capacity)`). Both free the same slots in the same order (#872).
     ///
     /// # Errors
     ///
@@ -849,39 +1328,139 @@ where
         // A stacked scratch pool needs the root's frame stacks (ADR-0078
         // item 7.4): `set_root_with_transforms`.
         self.check_root_bytes(0)?;
+        self.compute_root_legal(record)?;
         self.replace_root(record)
+    }
+
+    /// Gives the root its block from `record`'s legal row (ADR-0106
+    /// decision 1), for constructors: once the searcher is resolved, so
+    /// the row is the one an evaluation of the root reads.
+    ///
+    /// # Errors
+    ///
+    /// A scratch pool error.
+    pub(crate) fn attach_root_block(&mut self, record: &Record<E>) -> Result<(), SearchError> {
+        self.compute_root_legal(record)?;
+        let root = self.root;
+        if self.node(root).is_some_and(|n| !n.terminal) {
+            self.set_block(root, None, true, None);
+        }
+        Ok(())
+    }
+
+    /// Collects every slot of the root's tree into `evict_roots`, through
+    /// the blocks' children; empty without a live root (#872).
+    fn collect_tree(&mut self) {
+        self.evict_roots.clear();
+        self.stack.clear();
+        if self.node(self.root).is_some_and(|n| n.live) {
+            self.stack.push(self.root);
+        }
+        while let Some(slot) = self.stack.pop() {
+            self.evict_roots.push(slot);
+            for i in self.block_range(slot) {
+                if let Some(&Edge { child, .. }) = self.edges.get(i)
+                    && child != NONE
+                {
+                    self.stack.push(child);
+                }
+            }
+        }
+    }
+
+    /// Test only: [`Self::collect_tree`].
+    #[cfg(test)]
+    pub(crate) fn collect_tree_for_test(&mut self) {
+        self.collect_tree();
+    }
+
+    /// Debug builds: every live node is in the root's tree (#872), the
+    /// invariant that lets `replace_root` walk instead of scan. Checked
+    /// before either path, so every `set_root` of a debug build tests it.
+    #[cfg(debug_assertions)]
+    fn debug_check_tree_holds_every_live_node(&mut self) {
+        self.collect_tree();
+        let walked = self.evict_roots.len();
+        self.evict_roots.clear();
+        debug_assert_eq!(walked, self.live_nodes(), "a live node outside the tree");
     }
 
     /// [`Self::set_root`] without the mode check.
     pub(crate) fn replace_root(&mut self, record: &Record<E>) -> Result<NodeHandle, SearchError> {
-        self.protected.fill(false);
-        if let Some(held) = self.held_outside() {
-            return Err(SearchError::Held { slot: held });
-        }
-        let alloc = self.next_alloc;
-        let next = alloc.checked_add(1).ok_or(SearchError::CounterExhausted)?;
+        let path = root_path(self.capacity, self.free.len());
+        #[cfg(test)]
+        let path = self.force_root_path.unwrap_or(path);
+        self.replace_root_by(record, path)
+    }
+
+    /// [`Self::replace_root`] along `path`. Both paths free the same slots
+    /// (every live node, all in the root's tree) in ascending slot order
+    /// and report the same lowest held slot, so the pool ends identical.
+    fn replace_root_by(
+        &mut self,
+        record: &Record<E>,
+        path: RootPath,
+    ) -> Result<NodeHandle, SearchError> {
+        #[cfg(debug_assertions)]
+        self.debug_check_tree_holds_every_live_node();
         // Plan before freeing anything: after the frees, the free list
         // gains every live slot whose generation is not exhausted (those
         // retire). With none, nothing is changed (R38-02).
-        let reusable = self
-            .nodes
-            .iter()
-            .filter(|n| n.live && n.generation != u32::MAX)
-            .count();
-        if self.free.len() + reusable == 0 {
-            return Err(SearchError::CapacityExceeded {
-                capacity: self.capacity,
-            });
+        let (held, reusable) = match path {
+            RootPath::Walk => {
+                self.collect_tree();
+                let held = self
+                    .evict_roots
+                    .iter()
+                    .copied()
+                    .filter(|&s| self.node(s).is_some_and(|n| n.holds > 0))
+                    .min();
+                let reusable = self
+                    .evict_roots
+                    .iter()
+                    .filter(|&&s| self.node(s).is_some_and(|n| n.generation != u32::MAX))
+                    .count();
+                (held, reusable)
+            }
+            RootPath::Scan => {
+                self.protected.fill(false);
+                let reusable = self
+                    .nodes
+                    .iter()
+                    .filter(|n| n.live && n.generation != u32::MAX)
+                    .count();
+                (self.held_outside(), reusable)
+            }
+        };
+        let alloc = self.next_alloc;
+        let next = match self.root_plan(held, reusable, alloc) {
+            Ok(next) => next,
+            Err(e) => {
+                self.evict_roots.clear();
+                return Err(e);
+            }
+        };
+        match path {
+            RootPath::Walk => {
+                // Ascending slot order, as `free_unprotected` frees: the
+                // free list and the block lists end as the scan leaves them.
+                self.evict_roots.sort_unstable();
+                for i in 0..self.evict_roots.len() {
+                    if let Some(&slot) = self.evict_roots.get(i) {
+                        self.free_slot(slot);
+                    }
+                }
+                self.evict_roots.clear();
+            }
+            RootPath::Scan => self.free_unprotected(),
         }
-        self.free_unprotected();
-        let Some(slot) = self.free.pop() else {
+        let Some(slot) = self.free_pop() else {
             return Err(SearchError::CapacityExceeded {
                 capacity: self.capacity,
             });
         };
         self.next_alloc = next;
         let terminal = record.header().engine().pending_reset.get();
-        self.clear_edges(slot);
         if let Some(n) = self.node_mut(slot) {
             *n = Node {
                 alloc,
@@ -900,8 +1479,34 @@ where
         if let Some(rw) = self.rewards.get_mut(from..from.saturating_add(self.agents)) {
             rw.fill(0.0);
         }
+        // The block from `root_legal`, which the caller computed for this
+        // record before any change (ADR-0106 decision 1).
+        if !terminal {
+            self.set_block(slot, None, true, None);
+        }
         self.root = slot;
         Ok(self.handle_of(slot))
+    }
+
+    /// The checks of [`Self::replace_root`], in its error order: a held
+    /// node, an exhausted allocation counter, no usable slot. The next
+    /// allocation counter on success.
+    fn root_plan(
+        &self,
+        held: Option<u32>,
+        reusable: usize,
+        alloc: u64,
+    ) -> Result<u64, SearchError> {
+        if let Some(held) = held {
+            return Err(SearchError::Held { slot: held });
+        }
+        let next = alloc.checked_add(1).ok_or(SearchError::CounterExhausted)?;
+        if self.free.is_empty() && reusable == 0 {
+            return Err(SearchError::CapacityExceeded {
+                capacity: self.capacity,
+            });
+        }
+        Ok(next)
     }
 
     /// Sets the searcher of a pool whose scratch pool has heuristic slots
@@ -1055,8 +1660,14 @@ where
             if self.node(parent).is_some_and(|n| n.terminal) {
                 return Err(SearchError::TerminalNode);
             }
-            if self.edge(parent, action).is_some_and(|e| e.child != NONE) {
-                return Err(SearchError::AlreadyExpanded { action });
+            match self.edge(parent, action) {
+                // ADR-0106 decision 3: an action outside the parent's block
+                // is refused. The commit reads this entry (#876).
+                None => return Err(SearchError::IllegalAction { action }),
+                Some(e) if e.child != NONE => {
+                    return Err(SearchError::AlreadyExpanded { action });
+                }
+                Some(_) => {}
             }
             if self
                 .planned
@@ -1070,6 +1681,10 @@ where
                 .get(idx(parent))
                 .ok_or(SearchError::TerminalNode)?;
             let agent = self.actor(record)?;
+            // Unreachable since #876: a non-acting searcher's block is joint
+            // 0 alone, so the block check above refuses any other action
+            // first. Kept so that the skipped mask row in `load_scratch`
+            // never depends on how that block is built.
             if agent.is_none() && action != 0 {
                 return Err(SearchError::IllegalAction { action });
             }
@@ -1077,6 +1692,8 @@ where
                 parent,
                 action,
                 agent,
+                first: None,
+                block_fresh: false,
             });
         }
         Ok(())
@@ -1149,6 +1766,11 @@ where
     /// acting agent), too many requests, no free slot (strict) or nothing
     /// evictable, an exhausted counter, or a scratch pool error. On error
     /// the tree and its counters are unchanged.
+    ///
+    /// An action is illegal when it is not in the parent's edge block (its
+    /// legal joints when the parent was created, ADR-0106 decision 3), when
+    /// the mask of the parent's restored record forbids it, or, on a pool
+    /// without masks, when it is not a canonical joint.
     pub fn expand(
         &mut self,
         requests: &[(NodeHandle, u32)],
@@ -1160,8 +1782,23 @@ where
                 got: out.len(),
             });
         }
-        self.stage(requests)?;
+        // With an edge capacity `stage` reserves blocks and may evict, so
+        // outside a call it runs under its own journal: on error the tree
+        // is unchanged (ADR-0107 plan D3).
+        let own = self.lists.is_some() && !self.journal.on();
+        if own {
+            self.begin();
+        }
+        if let Err(e) = self.stage(requests) {
+            if own {
+                self.rollback();
+            }
+            return Err(e);
+        }
         self.commit_staged(out);
+        if own {
+            self.finish();
+        }
         Ok(())
     }
 
@@ -1239,6 +1876,9 @@ where
                 );
             }
         }
+        if self.lists.is_some() {
+            self.plan_blocks()?;
+        }
         Ok(())
     }
 
@@ -1253,7 +1893,10 @@ where
             let Some(p) = self.planned.get(row).copied() else {
                 continue;
             };
-            let Some(slot) = self.free.pop() else {
+            // `plan_evictions` left a free slot per planned child; without
+            // one a reserved block would leak (unreachable).
+            debug_assert!(!self.free.is_empty(), "a free slot per planned child");
+            let Some((slot, fresh)) = self.free_pop_fresh() else {
                 continue;
             };
             self.touch_node(slot);
@@ -1270,6 +1913,28 @@ where
                 dst.copy_from_slice(src);
             }
             let terminal = self.child_terminal.get(row).copied().unwrap_or(false);
+            // The parent edge's arena entry, found once: for `parent_k` and
+            // for the child write below (#849). It exists whatever the
+            // environment's mask does (#876), by three facts: (1)
+            // `plan_requests` refuses a request whose action has no entry in
+            // the parent's block; (2) `plan_evictions_inner` (node
+            // evictions) and `protect_batch` (edge evictions) protect the
+            // path of every planned parent, which is enough because an
+            // edge's child has that node as its parent (evict.rs header),
+            // and nothing changes the tree between `stage` and this commit;
+            // (3) the commit and an eviction write only the `child` field of
+            // an existing entry of another node's block, and never change a
+            // planned parent's `first`, `len` or joints (the arena has no
+            // compaction).
+            let pos = self.edge_pos(p.parent, p.action);
+            debug_assert!(
+                pos.is_some(),
+                "a staged child's action is in its parent's block"
+            );
+            let parent_k = pos
+                .and_then(|i| i.checked_sub(self.block_base(p.parent)))
+                .and_then(|k| u32::try_from(k).ok())
+                .unwrap_or(0);
             if let Some(node) = self.nodes.get_mut(idx(slot)) {
                 *node = Node {
                     parent: p.parent,
@@ -1279,9 +1944,28 @@ where
                     holds: 0,
                     live: true,
                     terminal,
+                    len: 0,
+                    evaluated: false,
+                    parent_k,
+                    first: NONE,
+                    fresh: if self.lists.is_some() {
+                        p.block_fresh
+                    } else {
+                        fresh
+                    },
                 };
             }
-            if let Some(e) = self.edge_mut(p.parent, p.action) {
+            // The child's block from its staged legal row, the row its
+            // evaluation reads (ADR-0106 decision 1).
+            if !terminal {
+                let journal = if self.lists.is_some() {
+                    !p.block_fresh
+                } else {
+                    !fresh
+                };
+                self.set_block(slot, Some(row), journal, p.first);
+            }
+            if let Some(e) = pos.and_then(|i| self.edge_at_mut(i)) {
                 e.child = slot;
             }
             if let Some(h) = out.get_mut(row) {
@@ -1343,9 +2027,11 @@ where
         >,
     M: MaskProvider<E>,
 {
-    /// A digest of the whole tree (records, nodes, edges, rewards, the free
-    /// list, the root and the counter, and the privileged label when
-    /// set), for tests of atomicity and of determinism.
+    /// A digest of the whole tree (records, nodes, the edges of every
+    /// node's block, rewards, the free list, the root and the counter, and
+    /// the privileged label when set), for tests of atomicity and of
+    /// determinism. Dead edge-arena entries are not part of it
+    /// (ADR-0104 decision 9).
     #[must_use]
     pub fn tree_hash(&self) -> u64 {
         let mut out = Encoder::new(HashSink::new());
@@ -1360,14 +2046,31 @@ where
             }
             out.write_bytes(&n.alloc.to_le_bytes());
             out.write_bytes(&[u8::from(n.live), u8::from(n.terminal)]);
+            out.write_bytes(&n.len.to_le_bytes());
+            out.write_bytes(&[u8::from(n.evaluated)]);
         }
-        for e in &self.edges {
-            for v in [e.child, e.visits, e.virtual_loss] {
-                out.write_bytes(&v.to_le_bytes());
+        // The logical edges (ADR-0104 decision 9): each node's block, its
+        // joints and their statistics in block order. Dead arena entries
+        // (outside every block) are never hashed.
+        for slot in 0..self.capacity {
+            let (actions, edges) = self.block(slot);
+            for (&a, e) in actions.iter().zip(edges) {
+                for v in [a, e.child, e.visits, e.virtual_loss] {
+                    out.write_bytes(&v.to_le_bytes());
+                }
+                out.write_bytes(&e.value.to_bits().to_le_bytes());
+                out.write_bytes(&e.prior.to_bits().to_le_bytes());
             }
-            out.write_bytes(&e.value.to_bits().to_le_bytes());
-            out.write_bytes(&e.prior.to_bits().to_le_bytes());
-            out.write_bytes(&[u8::from(e.legal)]);
+        }
+        // The free lists of an edge capacity (ADR-0104 decision 9 as
+        // amended by ADR-0107): `top`, then each current list walked from
+        // its head. Absent with slot regions, so their hashes are as before.
+        if let Some(l) = self.lists.as_ref() {
+            out.write_bytes(&l.scalars.top.to_le_bytes());
+            self.walk_lists(|len, first| {
+                out.write_bytes(&u32::try_from(len).unwrap_or(NONE).to_le_bytes());
+                out.write_bytes(&first.to_le_bytes());
+            });
         }
         for r in &self.rewards {
             out.write_bytes(&r.to_bits().to_le_bytes());

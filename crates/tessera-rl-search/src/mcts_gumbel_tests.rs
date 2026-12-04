@@ -153,7 +153,8 @@ fn test_gumbel_halving_with_pending_virtual_loss_is_rejected_and_rolled_back() {
     }
     assert_eq!(done, 21);
     let root = m.pool.root;
-    m.add_virtual_loss(root, 3).unwrap();
+    let edge = m.pool.edge_pos(root, 3).unwrap();
+    m.add_virtual_loss(edge).unwrap();
     // A debug build stops at the `debug_assert!`; a release build returns
     // the typed error. Either way nothing is halved.
     let before = m.gumbel.as_ref().unwrap().snapshot();
@@ -170,4 +171,16 @@ fn test_gumbel_halving_with_pending_virtual_loss_is_rejected_and_rolled_back() {
     m.call_rollback();
     assert_eq!(m.pool.tree_hash(), tree);
     assert!(m.root_value().is_none(), "v_root rolled back");
+}
+
+#[test]
+fn test_gumbel_forced_root_action_outside_the_root_block_is_visits_exhausted() {
+    // #848 nit: a forced root action with no edge in the root's block
+    // reports VisitsExhausted (as the dense layout did from the missing
+    // edge), not TerminalNode. Joint 7 is past Connect Four's 7 columns, so
+    // no block holds it; the forced-root path is the only one that reads it.
+    let mut m = mcts(16, 1);
+    let _start = begin(&mut m);
+    m.gumbel.as_mut().unwrap().force_survivors(&[7]);
+    assert_eq!(m.collect_and_stage(1), Err(SearchError::VisitsExhausted));
 }

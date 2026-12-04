@@ -11,7 +11,11 @@ once per batch of leaves as ``evaluator(obs, legal, hashes)``:
   ``<name>_mask`` bool leaf, absent slots zero, see ``Search.sets``);
 - ``legal``: ``(n, actions)`` bool, that player's legal actions;
 - ``hashes``: ``(n,)`` uint64, each leaf's record hash (for canned or
-  table evaluators).
+  table evaluators), or ``None`` when the call is ``run(evaluator,
+  hashes=False)``: the engine then neither computes nor sends them, which
+  saves a hash pass over every leaf record per batch (#819). The evaluator
+  still gets three positional arguments; search results do not depend on
+  the flag.
 
 It returns ``(priors, values)``: priors ``(n, actions)`` over **all** actions,
 each row summing to 1, and values ``(n,)`` in ``[-1, 1]`` from the view of
@@ -100,12 +104,19 @@ def _wire_problem(response, n: int, actions: int) -> str | None:
     return None
 
 
+def _check_hashes(hashes) -> None:
+    """``hashes`` must be an exact ``bool``, as the native side requires;
+    nothing is coerced."""
+    if type(hashes) is not bool:
+        raise TypeError(f"hashes must be a bool, not {type(hashes).__name__}")
+
+
 def _bridge(evaluator, actions: int, leaves, obs_bytes: int, raised: list):
     """The native callback around ``evaluator``: it decodes one batch,
     calls the evaluator and encodes its response, keeping the evaluator's
     own exception in ``raised``."""
 
-    def call(obs: bytes, legal: bytes, hashes: bytes, n: int):
+    def call(obs: bytes, legal: bytes, hashes: bytes | None, n: int):
         try:
             # Each row is one leaf's observation leaves, concatenated.
             rows = np.frombuffer(obs, dtype=np.uint8).reshape((n, obs_bytes))
@@ -118,7 +129,7 @@ def _bridge(evaluator, actions: int, leaves, obs_bytes: int, raised: list):
                 at += size
             o = next(iter(arrays.values())) if len(arrays) == 1 else arrays
             m = np.frombuffer(legal, dtype=np.bool_).reshape((n, actions))
-            h = np.frombuffer(hashes, dtype="<u8")
+            h = None if hashes is None else np.frombuffer(hashes, dtype="<u8")
             response = evaluator(o, m, h)
             problem = _wire_problem(response, n, actions)
             if problem is not None:
@@ -141,7 +152,10 @@ class Search:
     """A PUCT search. ``env_id`` is the environment (``tessera/Connect4-v1``);
     options: ``capacity`` (nodes, default 4096), ``batch`` (children stepped
     per batch, default 8), ``eviction`` (``"strict"`` or ``"oldest"``),
-    ``c_puct``, ``fpu``, ``virtual_loss``, ``batch_size``, ``simulations``,
+    ``edge_capacity`` (entries of the edge arena, at least the action count;
+    by default every node keeps room for every action; with it a node's
+    edges take only its legal actions, and a full arena evicts under
+    ``"oldest"`` or raises ``SearchError``), ``c_puct``, ``fpu``, ``virtual_loss``, ``batch_size``, ``simulations``,
     ``noise_alpha`` with ``noise_epsilon`` (root Dirichlet noise), ``seed``.
 
     ``root`` is ``"puct"`` (the default) or ``"gumbel"``; the Gumbel root
@@ -180,9 +194,13 @@ class Search:
         """Replaces the tree by the root ``record`` (``Env.snapshot`` bytes)."""
         self._native.set_root(bytes(record))
 
-    def run(self, evaluator) -> None:
+    def run(self, evaluator, *, hashes: bool = True) -> None:
         """One search call with ``evaluator`` (see the module docs), or
-        with an ``OnnxEvaluator``, which runs in Rust without a callback."""
+        with an ``OnnxEvaluator``, which runs in Rust without a callback.
+        With ``hashes=False`` the evaluator's third argument is ``None``;
+        with an ``OnnxEvaluator``, which never receives hashes, the flag is
+        accepted and has no effect."""
+        _check_hashes(hashes)
         if isinstance(evaluator, OnnxEvaluator):
             # One session per search: built on the first call with this
             # evaluator, and again when another evaluator is passed.
@@ -194,7 +212,7 @@ class Search:
         raised = []
         call = _bridge(evaluator, self.actions, self._leaves, self._obs_bytes, raised)
         try:
-            self._native.run(call)
+            self._native.run(call, hashes)
         except Exception as exc:
             if raised and exc is raised[0]:
                 # A fixed message: formatting the exception, or even naming
@@ -313,12 +331,14 @@ class SearchGroup:
     def active(self, i: int) -> bool:
         return self._native.active(i)
 
-    def run(self, evaluator) -> None:
-        """One group call with ``evaluator``."""
+    def run(self, evaluator, *, hashes: bool = True) -> None:
+        """One group call with ``evaluator``; with ``hashes=False`` its
+        third argument is ``None``."""
+        _check_hashes(hashes)
         raised = []
         call = _bridge(evaluator, self.actions, self._leaves, self._obs_bytes, raised)
         try:
-            self._native.run(call)
+            self._native.run(call, hashes)
         except Exception as exc:
             if raised and exc is raised[0]:
                 err = _native.EvaluatorError("the evaluator raised")

@@ -121,8 +121,27 @@ pub(crate) fn new_view<'py>(
     spec: &ViewSpec,
     track: Track<'_>,
 ) -> CResult<Mine<'py>> {
-    let export = Export::output(storage, spec.field, rows(spec), spec.elem, true)
-        .map_err(|e| refused(g, spec, e))?;
+    let export = export_of(storage, spec).map_err(|e| refused(g, spec, e))?;
+    view_of(g, storage, export, track)
+}
+
+/// The read-only export of `spec`'s rows in `storage`. Calls no Python code.
+pub(crate) fn export_of(
+    storage: &Arc<OutputStorage>,
+    spec: &ViewSpec,
+) -> Result<Export, ExportError> {
+    Export::output(storage, spec.field, rows(spec), spec.elem, true)
+}
+
+/// A new view over `export` (taken from `storage`), at the storage's current
+/// generation: what every call makes, whether the export is new or cached
+/// (#824).
+pub(crate) fn view_of<'py>(
+    g: Gil<'py>,
+    storage: &Arc<OutputStorage>,
+    export: Export,
+    track: Track<'_>,
+) -> CResult<Mine<'py>> {
     let stale = match track {
         Track::Storage => Stale::Storage(Arc::clone(storage)),
         Track::Half(gens, half, taken, unsettled) => {

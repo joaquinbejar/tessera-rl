@@ -70,6 +70,29 @@ fn row_bytes<E: Environment>(actions: usize, obs: usize, agents: usize) -> Optio
     .ok()
 }
 
+/// Bytes of one row of the group batch: the movers' observations, the
+/// legal actions and priors, the value, the record and the pick.
+fn group_row_bytes<E: Environment>(actions: usize, obs: usize, agents: usize) -> Option<usize> {
+    obs.checked_mul(agents)?
+        .checked_add(actions.checked_mul(size_of::<bool>() + size_of::<f64>())?)?
+        .checked_add(size_of::<f64>() + size_of::<Record<E>>() + size_of::<(usize, usize)>())
+}
+
+/// Bytes of one slot's call state in the group (the tree itself is
+/// counted apart): active flag, range, call start, stream, counters, and
+/// (ADR-0096) the value mode, the call's min-max and the Gumbel root's
+/// copy.
+const fn slot_call_bytes() -> usize {
+    size_of::<bool>()
+        + size_of::<(usize, usize)>()
+        + size_of::<Option<CallStart>>()
+        + size_of::<Option<StepRng>>()
+        + 3 * size_of::<u32>()
+        + size_of::<usize>()
+        + size_of::<crate::value::ValueMode>()
+        + 2 * size_of::<crate::value::MinMax>()
+}
+
 /// Bytes of one agent's observation in a space: a `Set` exports its item
 /// leaves `[max, ...]` and a `bool` mask `[max]` (ADR-0082 point 2).
 fn space_bytes(space: &Space) -> Option<usize> {
@@ -185,7 +208,9 @@ where
     ///   (its draws, logits, survivors and policies).
     ///
     /// Then come the group batch for the rows of every slot, and the
-    /// per-slot call state. A counting-allocator test checks that this is
+    /// per-slot call state, which includes the tree itself
+    /// (`size_of::<Mcts<E, M>>()`: the group holds its trees inline in a
+    /// `Vec`, so their struct bytes are heap too, #831). A counting-allocator test checks that this is
     /// an upper bound of the retained heap.
     ///
     /// # Errors
@@ -220,15 +245,22 @@ where
         let agents = E::MAX_AGENTS.max(1);
         let row = row_bytes::<E>(actions, obs, agents)?
             .checked_add(u64::try_from(stack.checked_mul(2)?).ok()?)?;
-        let per_node = SearchPool::<E, M>::bytes_per_node_with(u32::try_from(actions).ok()?, stack);
+        let joints = u32::try_from(actions).ok()?;
         let mut bytes = 0u64;
         let mut rows = 0usize;
         for (options, puct) in shapes {
             let cap = u64::from(options.capacity.get());
             let batch = options.batch.get().max(puct.batch_size).max(1);
-            let slot = per_node
-                .checked_add(CAPACITY_EXTRA)?
+            // The pool's own charge (edge capacity included, ADR-0107).
+            let nodes = SearchPool::<E, M>::bytes_with_edges(
+                options.capacity.get(),
+                joints,
+                options.edge_capacity,
+                stack,
+            );
+            let slot = CAPACITY_EXTRA
                 .checked_mul(cap)?
+                .checked_add(nodes)?
                 .checked_add(row.checked_mul(u64::from(batch))?)?
                 .checked_add(FIXED_PER_TREE)?;
             let slot = if matches!(puct.root, RootSelection::Gumbel(_)) {
@@ -241,20 +273,10 @@ where
             bytes = bytes.checked_add(slot)?;
             rows = rows.checked_add(usize::try_from(puct.batch_size).ok()?.max(1))?;
         }
-        let per_row = obs
-            .checked_mul(agents)?
-            .checked_add(actions.checked_mul(size_of::<bool>() + size_of::<f64>())?)?
-            .checked_add(size_of::<f64>() + size_of::<Record<E>>() + size_of::<(usize, usize)>())?;
-        let per_slot = size_of::<bool>()
-            + size_of::<(usize, usize)>()
-            + size_of::<Option<CallStart>>()
-            + size_of::<Option<StepRng>>()
-            + 3 * size_of::<u32>()
-            + size_of::<usize>()
-            // ADR-0096: the value mode, the call's min-max and the Gumbel
-            // root's copy.
-            + size_of::<crate::value::ValueMode>()
-            + 2 * size_of::<crate::value::MinMax>();
+        let per_row = group_row_bytes::<E>(actions, obs, agents)?;
+        // The tree itself, held inline in the slots' `Vec` (#831), and its
+        // call state.
+        let per_slot = size_of::<Mcts<E, M>>() + slot_call_bytes();
         bytes
             .checked_add(u64::try_from(rows.checked_mul(per_row)?).ok()?)?
             .checked_add(u64::try_from(shapes.len().checked_mul(per_slot)?).ok()?)
@@ -271,9 +293,12 @@ where
     /// checked arithmetic) exceeds `budget_bytes`.
     pub fn new(
         cfg: &E::Config,
-        slots: Vec<Mcts<E, M>>,
+        mut slots: Vec<Mcts<E, M>>,
         budget_bytes: u64,
     ) -> Result<Self, SearchError> {
+        // The bound counts `len` inline trees (#831): drop any spare
+        // capacity the caller's vector carries (construction time).
+        slots.shrink_to_fit();
         let t = slots.len();
         if t == 0 || t > MAX_TREES {
             return Err(SearchError::Options {
@@ -307,10 +332,11 @@ where
             .iter()
             .map(|m| {
                 let pool = m.pool();
-                let options = SearchOptions::new(
+                let mut options = SearchOptions::new(
                     NonZeroU32::new(pool.capacity()).unwrap_or(NonZeroU32::MIN),
                     NonZeroU32::new(pool.batch()).unwrap_or(NonZeroU32::MIN),
                 );
+                options.edge_capacity = pool.edge_capacity();
                 (options, *m.config())
             })
             .collect();
@@ -713,8 +739,69 @@ mod bound_tests {
     use tessera_rl_engine::{Masked, Transforms};
     use tessera_rl_games::{Connect4, Connect4Config};
 
-    use super::{CAPACITY_EXTRA, SearchGroup, row_bytes, space_bytes};
-    use crate::{PuctConfig, SearchOptions, SearchPool};
+    use tessera_rl_engine::{EnvPool, PoolOptions, Reseed};
+    use tessera_rl_num::identity::Seed;
+
+    use super::{
+        CAPACITY_EXTRA, FIXED_PER_TREE, SearchGroup, group_row_bytes, row_bytes, slot_call_bytes,
+        space_bytes,
+    };
+    use crate::{DEFAULT_GROUP_BUDGET, Mcts, PuctConfig, SearchOptions, SearchPool};
+
+    /// Each slot adds exactly its node storage, one batch row (the pool's
+    /// and the group's), the fixed headroom, its call state and its tree
+    /// struct, held inline in the group's `Vec` (#831): growing the inline
+    /// tree state grows the bound with it.
+    #[test]
+    fn test_bound_bytes_counts_the_inline_tree_per_slot() {
+        let o = SearchOptions::new(NonZeroU32::new(64).unwrap(), NonZeroU32::MIN);
+        let p = PuctConfig {
+            batch_size: 1,
+            ..PuctConfig::default()
+        };
+        let bound = |n: usize| {
+            SearchGroup::<Connect4, Masked>::bound_bytes(&Connect4Config {}, &vec![(o, p); n])
+                .unwrap()
+        };
+        let space = Connect4::observation_space(&Connect4Config {}).unwrap();
+        let obs = space_bytes(&space).unwrap();
+        let agents = Connect4::MAX_AGENTS.max(1);
+        let node = SearchPool::<Connect4, Masked>::bytes_per_node(7) + CAPACITY_EXTRA;
+        let row = row_bytes::<Connect4>(7, obs, agents).unwrap();
+        let group_row =
+            u64::try_from(group_row_bytes::<Connect4>(7, obs, agents).unwrap()).unwrap();
+        let inline = u64::try_from(size_of::<Mcts<Connect4, Masked>>()).unwrap();
+        let call = u64::try_from(slot_call_bytes()).unwrap();
+        let slot = 64 * node + row + FIXED_PER_TREE + group_row + call + inline;
+        assert_eq!(bound(2) - bound(1), slot);
+        assert_eq!(bound(3) - bound(2), slot);
+    }
+
+    /// The group keeps exactly `len` trees inline, whatever the caller's
+    /// vector capacity (#831): the bound counts `len` of them.
+    #[test]
+    fn test_group_new_drops_the_spare_slot_capacity() {
+        let mut p = EnvPool::<Connect4, Masked>::with_masks(
+            Connect4Config {},
+            PoolOptions::new(NonZeroU32::MIN, Seed::new(3)),
+        )
+        .unwrap();
+        p.reset_all(Reseed::Keep).unwrap();
+        let root = p.snapshot(0).unwrap();
+        let mut slots = Vec::with_capacity(8);
+        for _ in 0..2 {
+            let o = SearchOptions::new(NonZeroU32::new(16).unwrap(), NonZeroU32::MIN);
+            let pool = SearchPool::new(Connect4Config {}, o, &root, EnvPool::with_masks).unwrap();
+            let cfg = PuctConfig {
+                batch_size: 1,
+                ..PuctConfig::default()
+            };
+            slots.push(Mcts::new(pool, cfg).unwrap());
+        }
+        assert!(slots.capacity() > slots.len());
+        let g = SearchGroup::new(&Connect4Config {}, slots, DEFAULT_GROUP_BUDGET).unwrap();
+        assert_eq!(g.slots.capacity(), g.slots.len());
+    }
 
     /// Each extra node and batch row of a stacked tree adds exactly its
     /// frame-stack bytes (ADR-0078 item 7.5).

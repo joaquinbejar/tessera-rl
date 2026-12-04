@@ -97,7 +97,7 @@ static METHODS: MethodTable<SearchBody> = MethodTable::new(&[
         c"set_root",
         c"set_root($self, record, /)\n--\n\nset_root(record: bytes): replaces the tree by this root.",
     ),
-    MethodRow::varargs::<RunM>(c"run", c"run($self, evaluator, /)\n--\n\nrun(evaluator): one search call (all or nothing)."),
+    MethodRow::varargs::<RunM>(c"run", c"run($self, evaluator, hashes=True, /)\n--\n\nrun(evaluator, hashes=True): one search call (all or nothing); with hashes=False the evaluator gets None for the leaf hashes."),
     MethodRow::noargs::<RootVisitsM>(c"root_visits", c"root_visits($self, /)\n--\n\nThe root's visit counts."),
     MethodRow::varargs::<SelectActionM>(
         c"select_action",
@@ -175,4 +175,4 @@ pub(super) const ONNX_MODEL_PROVENANCE: FunctionRow = FunctionRow::kw::<OnnxMode
 
 /// The module-level constructor, for the module's function table.
 pub(super) const MAKER: FunctionRow =
-    FunctionRow::kw::<MakeSearch>(c"make_search", c"make_search($module, *, env_id=None, capacity=None, batch=None, eviction=None, c_puct=None, fpu=None, virtual_loss=None, batch_size=None, simulations=None, noise_alpha=None, noise_epsilon=None, seed=None, root=None, gumbel_m=None, c_visit=None, c_scale=None, value=None, discount=None)\n--\n\nmake_search(**search_options) -> Search");
+    FunctionRow::kw::<MakeSearch>(c"make_search", c"make_search($module, *, env_id=None, capacity=None, batch=None, eviction=None, edge_capacity=None, c_puct=None, fpu=None, virtual_loss=None, batch_size=None, simulations=None, noise_alpha=None, noise_epsilon=None, seed=None, root=None, gumbel_m=None, c_visit=None, c_scale=None, value=None, discount=None)\n--\n\nmake_search(**search_options) -> Search");

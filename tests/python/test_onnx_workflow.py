@@ -120,6 +120,14 @@ def test_onnx_container_image_is_gungraun_digest():
     assert f"image: {image}" in _job("gungraun")
 
 
+def test_onnx_container_toolchain_is_the_image_tag():
+    # The container runs the image's own toolchain, not rust-toolchain.toml's
+    # (the container is offline): it must name the tag of the pinned image (#828).
+    image = re.search(r"ONNX_TEST_IMAGE: rust:([0-9.]+)@", CLIPPY_TEST).group(1)
+    toolchain = re.search(r'^toolchain="([0-9.]+)-\$\(uname -m\)-unknown-linux-gnu"$', RUNNER, re.M).group(1)
+    assert toolchain == image
+
+
 def test_onnx_native_mode_per_runner():
     legs = dict(re.findall(r"- os: (\S+)\n\s+onnx_native: (\S+)", CLIPPY_TEST))
     assert legs == {"xaskar": "forbid", "m4-linux-arm64": "if-no-docker", "m4": "always"}
@@ -200,39 +208,46 @@ def _check(path):
     )
 
 
-def _reason():
+def _expected():
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("c", ROOT / "scripts" / "check_onnx_skips.py")
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
-    return m.REASON
+    return m.EXPECTED
 
 
 EXPECTED_SKIPS = [
     "test_onnx_default_library_lookup_never_imports_onnxruntime",
     "test_onnx_works_next_to_the_onnxruntime_package",
+    # Windows only: it skips on the Linux job (#648).
+    "test_onnx_on_windows_raises_the_typed_errors_of_a_build_without_onnx",
 ]
 
 
-def test_check_onnx_skips_exactly_the_two_passes(tmp_path):
-    r = _reason()
-    cases = [("test_a", None)] + [(n, r) for n in EXPECTED_SKIPS]
+def test_check_onnx_skips_expected_names_are_the_list():
+    assert sorted(_expected()) == sorted(EXPECTED_SKIPS)
+
+
+def test_check_onnx_skips_exactly_the_expected_passes(tmp_path):
+    e = _expected()
+    cases = [("test_a", None)] + [(n, e[n]) for n in EXPECTED_SKIPS]
     assert _check(_junit(tmp_path, cases)).returncode == 0
 
 
 def test_check_onnx_skips_an_extra_skip_fails(tmp_path):
-    r = _reason()
-    cases = [("test_a", "opens the real ONNX Runtime")] + [(n, r) for n in EXPECTED_SKIPS]
+    e = _expected()
+    cases = [("test_a", "opens the real ONNX Runtime")] + [(n, e[n]) for n in EXPECTED_SKIPS]
     out = _check(_junit(tmp_path, cases))
     assert out.returncode == 1 and "unexpected skip: test_a" in out.stderr
 
 
 def test_check_onnx_skips_a_missing_skip_fails(tmp_path):
-    r = _reason()
-    cases = [("test_a", None), (EXPECTED_SKIPS[0], r), (EXPECTED_SKIPS[1], None)]
-    out = _check(_junit(tmp_path, cases))
-    assert out.returncode == 1 and f"expected skip missing: {EXPECTED_SKIPS[1]}" in out.stderr
+    e = _expected()
+    for missing in EXPECTED_SKIPS:
+        cases = [("test_a", None)] + [(n, None if n == missing else e[n]) for n in EXPECTED_SKIPS]
+        out = _check(_junit(tmp_path, cases))
+        assert out.returncode == 1 and f"expected skip missing: {missing}" in out.stderr
 
 
 def test_check_onnx_skips_another_reason_fails(tmp_path):

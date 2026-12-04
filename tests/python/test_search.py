@@ -162,6 +162,28 @@ def test_search_options_are_validated():
         Search().set_root(b"not a record")
 
 
+def test_search_edge_capacity_is_validated_and_exhaustion_rolls_back():
+    # At least the action count (7); 0 is an argument error.
+    with pytest.raises(t.ArgumentError):
+        Search(edge_capacity=0)
+    with pytest.raises(t.SearchError):
+        Search(edge_capacity=6)
+    # Room for the root's block only, strict: the first expansion fails
+    # with the tree and the call counter unchanged.
+    s = search(edge_capacity=7)
+    with pytest.raises(t.SearchError, match="edge block"):
+        s.run(canned)
+    assert s.calls == 0
+    assert s.root_visits().tolist() == [0] * 7
+
+
+def test_search_edge_capacity_with_room_reproduces_the_rust_golden():
+    s = search(edge_capacity=4096 * 7)
+    s.run(canned)
+    assert s.root_visits().tolist() == GOLDEN_VISITS
+    assert s.select_action(0.0) == 1
+
+
 @pytest.mark.parametrize(
     "response",
     [
