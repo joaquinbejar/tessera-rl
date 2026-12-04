@@ -164,7 +164,8 @@ fn test_reroot_and_clear_walk_and_scan_on_seeded_trees_leave_equal_pools() {
     // root frees nothing and shows nothing of the walk.
     // Read from probe p4 at 7d46cd8b (p4-results/probe.log): every call Ok;
     // the 36 reroots that free nothing are reroots to the root.
-    const SEEDED: [u32; 8] = [128, 0, 128, 0, 92, 128, u32::MAX, u32::MAX];
+    // The last two read from probe p6 at 9727d484 (p6-results/probe.log).
+    const SEEDED: [u32; 8] = [128, 0, 128, 0, 92, 128, 56, 50];
     let mut tally = [0u32; 8];
     for case in 0..64u64 {
         let rnd = |k| draw(SEED, case * 16 + k);
