@@ -17,10 +17,10 @@ categories.workspace = true
 default = []
 # ONNX Runtime through `ort` with dynamic loading (ADR-0057 section 6).
 # Off by default: without it the crate has no C dependency.
-onnx = ["dep:ort", "dep:libloading", "dep:sha2", "dep:tessera-rl-core", "dep:tessera-rl-engine", "dep:tessera-rl-num", "dep:tessera-rl-search"]
+onnx = ["dep:ort", "dep:thiserror", "dep:libloading", "dep:sha2", "dep:tessera-rl-core", "dep:tessera-rl-engine", "dep:tessera-rl-num", "dep:tessera-rl-search"]
 
 [dependencies]
-thiserror.workspace = true
+thiserror = { workspace = true, optional = true }
 libloading = { workspace = true, optional = true }
 ort = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
