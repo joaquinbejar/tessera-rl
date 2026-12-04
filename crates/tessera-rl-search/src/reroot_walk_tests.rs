@@ -15,7 +15,7 @@ use tessera_rl_games::{Connect4, Connect4Config, Leduc, LeducConfig};
 use tessera_rl_num::identity::Seed;
 
 use crate::pool::{Edge, NONE, Node, RootPath};
-use crate::root_walk_tests::{C4, Scripted, c4_root, cfg, evicted, grown, options};
+use crate::root_walk_tests::{C4, Scripted, cfg, evicted, grown, options};
 use crate::{Determinization, Mcts, NodeHandle, SearchError, SearchPool};
 
 /// The state both paths must leave equal.
@@ -30,9 +30,9 @@ struct Full {
     lists: Option<(Vec<u32>, Vec<u32>, Vec<u64>)>,
 }
 
-fn full<E: Environment, M: MaskProvider<E>>(s: &SearchPool<E, M>) -> Full {
+fn full<E: Environment, M: MaskProvider<E>>(s: &SearchPool<E, M>, hash: u64) -> Full {
     Full {
-        hash: s.tree_hash(),
+        hash,
         root: s.root,
         free: s.free.clone(),
         nodes: s.nodes.clone(),
@@ -61,7 +61,8 @@ fn same<P, R: PartialEq + core::fmt::Debug>(
         if path == RootPath::Walk {
             assert_eq!(s.evict_roots, [] as [u32; 0], "the walk left its scratch");
         }
-        (r, full(s))
+        let hash = s.tree_hash();
+        (r, full(s, hash))
     });
     assert_eq!(walk.0, scan.0, "results differ");
     assert_eq!(walk.1, scan.1, "states differ");
@@ -70,6 +71,19 @@ fn same<P, R: PartialEq + core::fmt::Debug>(
 
 fn pool_of(m: &mut Mcts<Connect4, Masked>) -> &mut C4 {
     m.pool_mut()
+}
+
+/// [`full`] of a Connect4 pool, with its tree hash.
+fn snap(s: &C4) -> Full {
+    full(s, s.tree_hash())
+}
+
+fn pair_pool(p: &mut (Mcts<Connect4, Masked>, u32)) -> &mut C4 {
+    p.0.pool_mut()
+}
+
+fn triple_pool(p: &mut (Mcts<Connect4, Masked>, u32, u32)) -> &mut C4 {
+    p.0.pool_mut()
 }
 
 /// A counter-based draw: splitmix64 of `seed` and `i`.
@@ -145,9 +159,8 @@ fn test_reroot_and_clear_walk_and_scan_on_seeded_trees_leave_equal_pools() {
             let handle = pair.0.pool().handle_of(pair.1);
             pair.0.pool_mut().reroot(handle)
         };
-        let held = |pair: &mut (Mcts<Connect4, Masked>, u32)| pair.0.pool_mut();
-        same(make, held, reroot);
-        same(make, held, |pair| pair.0.pool_mut().clear());
+        same(make, pair_pool, reroot);
+        same(make, pair_pool, |pair| pair.0.pool_mut().clear());
     }
 }
 
@@ -260,7 +273,8 @@ fn test_clear_walk_and_scan_on_a_determinized_pool_leave_equal_pools() {
         assert_eq!(s.reroot(h), Err(SearchError::DeterminizedReroot));
         let r = s.clear();
         assert_eq!(s.evict_roots, [] as [u32; 0]);
-        (r, full(s))
+        let hash = s.tree_hash();
+        (r, full(s, hash))
     });
     assert!(out[0].0.is_ok());
     let [walk, scan] = out;
@@ -316,14 +330,10 @@ fn test_reroot_walk_with_a_hold_inside_the_kept_subtree_succeeds() {
         s.hold(h).unwrap();
         (m, t)
     };
-    let out = same(
-        make,
-        |p| p.0.pool_mut(),
-        |p| {
-            let h = p.0.pool().handle_of(p.1);
-            p.0.pool_mut().reroot(h)
-        },
-    );
+    let out = same(make, pair_pool, |p| {
+        let h = p.0.pool().handle_of(p.1);
+        p.0.pool_mut().reroot(h)
+    });
     assert_eq!(out, Ok(()));
 }
 
@@ -364,19 +374,18 @@ fn two_holds() -> (Mcts<Connect4, Masked>, u32, u32) {
 
 #[test]
 fn test_reroot_and_clear_walk_with_two_holds_report_the_lowest_and_change_nothing() {
-    let pool = |triple: &mut (Mcts<Connect4, Masked>, u32, u32)| triple.0.pool_mut();
-    let out = same(two_holds, pool, |triple| {
-        let before = full(triple.0.pool());
+    let out = same(two_holds, triple_pool, |triple| {
+        let before = snap(triple.0.pool());
         let handle = triple.0.pool().handle_of(triple.1);
         let result = triple.0.pool_mut().reroot(handle);
-        assert_eq!(full(triple.0.pool()), before, "an error changed the pool");
+        assert_eq!(snap(triple.0.pool()), before, "an error changed the pool");
         (result, triple.2)
     });
     assert_eq!(out.0, Err(SearchError::Held { slot: out.1 }));
-    let out = same(two_holds, pool, |triple| {
-        let before = full(triple.0.pool());
+    let out = same(two_holds, triple_pool, |triple| {
+        let before = snap(triple.0.pool());
         let result = triple.0.pool_mut().clear();
-        assert_eq!(full(triple.0.pool()), before, "an error changed the pool");
+        assert_eq!(snap(triple.0.pool()), before, "an error changed the pool");
         (result, triple.2)
     });
     assert_eq!(out.0, Err(SearchError::Held { slot: out.1 }));
@@ -399,8 +408,7 @@ fn retired_leaf() -> (Mcts<Connect4, Masked>, u32, u32) {
 
 #[test]
 fn test_reroot_and_clear_walk_with_a_retired_slot_do_not_free_it() {
-    let pool = |triple: &mut (Mcts<Connect4, Masked>, u32, u32)| triple.0.pool_mut();
-    same(retired_leaf, pool, |triple| {
+    same(retired_leaf, triple_pool, |triple| {
         let handle = triple.0.pool().handle_of(triple.1);
         let result = triple.0.pool_mut().reroot(handle);
         assert!(
@@ -409,7 +417,7 @@ fn test_reroot_and_clear_walk_with_a_retired_slot_do_not_free_it() {
         );
         result
     });
-    same(retired_leaf, pool, |triple| {
+    same(retired_leaf, triple_pool, |triple| {
         let result = triple.0.pool_mut().clear();
         assert!(
             !triple.0.pool().free.contains(&triple.2),

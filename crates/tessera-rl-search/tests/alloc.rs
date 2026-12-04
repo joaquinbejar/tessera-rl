@@ -166,8 +166,11 @@ fn test_search_reroot_and_clear_walk_and_scan_do_not_allocate() {
     .unwrap();
     p.reset_all(Reseed::Keep).unwrap();
     let root = p.snapshot(0).unwrap();
-    // (capacity, simulations, walk): 4096 slots and ~65 live nodes walk;
-    // 256 slots, full under eviction, scan.
+    // (capacity, simulations, walk): reroot's path, asserted before the
+    // window. 4096 slots and ~65 live nodes walk, and clear after it walks
+    // too (reroot only lowers the live count); 256 slots, full under
+    // eviction, scan, and clear then takes either path (the kept subtree
+    // may hold fewer than 16 nodes).
     for (capacity, simulations, walk) in [(4_096u32, 64u32, true), (256, 600, false)] {
         let mut o = SearchOptions::new(
             NonZeroU32::new(capacity).unwrap(),
