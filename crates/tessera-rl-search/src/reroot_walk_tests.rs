@@ -28,8 +28,12 @@ struct Full {
     nodes: Vec<Node>,
     edges: Vec<Edge>,
     actions: Vec<u32>,
-    lists: Option<(Vec<u32>, Vec<u32>, Vec<u64>, ListScalars)>,
+    lists: Option<Lists>,
 }
+
+/// The block lists of a pool: heads, head epochs, the nonempty bitmap and
+/// the scalars.
+type Lists = (Vec<u32>, Vec<u32>, Vec<u64>, ListScalars);
 
 fn full<E: Environment, M: MaskProvider<E>>(s: &SearchPool<E, M>, hash: u64) -> Full {
     Full {
@@ -72,6 +76,16 @@ fn same<P, R: PartialEq + core::fmt::Debug>(
     assert_eq!(walk.0, scan.0, "results differ");
     assert_eq!(walk.1, scan.1, "states differ");
     walk.0
+}
+
+/// [`same`] where the caller needs no result: both paths' results, `Ok` or
+/// `Err`, are still compared inside it.
+fn check<P, R: PartialEq + core::fmt::Debug>(
+    make: impl Fn() -> P,
+    pool: impl Fn(&mut P) -> &mut C4,
+    f: impl Fn(&mut P) -> R,
+) {
+    let _compared = same(make, pool, f);
 }
 
 fn pool_of(m: &mut Mcts<Connect4, Masked>) -> &mut C4 {
@@ -164,8 +178,8 @@ fn test_reroot_and_clear_walk_and_scan_on_seeded_trees_leave_equal_pools() {
             let handle = pair.0.pool().handle_of(pair.1);
             pair.0.pool_mut().reroot(handle)
         };
-        same(make, pair_pool, reroot);
-        same(make, pair_pool, |pair| pair.0.pool_mut().clear());
+        check(make, pair_pool, reroot);
+        check(make, pair_pool, |pair| pair.0.pool_mut().clear());
         // Tree reuse: a first reroot or clear, a further call, then reroot
         // and clear again, each step along the same forced path.
         for first_clear in [false, true] {
@@ -187,8 +201,8 @@ fn test_reroot_and_clear_walk_and_scan_on_seeded_trees_leave_equal_pools() {
                     (first, second)
                 }
             };
-            same(make, pair_pool, chained(false));
-            same(make, pair_pool, chained(true));
+            check(make, pair_pool, chained(false));
+            check(make, pair_pool, chained(true));
         }
     }
 }
@@ -202,8 +216,8 @@ fn test_reroot_and_clear_walk_and_scan_after_evictions_and_a_rollback_leave_equa
             let h = s.handle_of(t);
             m.pool_mut().reroot(h)
         };
-        same(|| evicted(edges), pool_of, child);
-        same(|| evicted(edges), pool_of, |m| m.pool_mut().clear());
+        check(|| evicted(edges), pool_of, child);
+        check(|| evicted(edges), pool_of, |m| m.pool_mut().clear());
     }
     for lists in [false, true] {
         let make = || {
@@ -215,12 +229,12 @@ fn test_reroot_and_clear_walk_and_scan_after_evictions_and_a_rollback_leave_equa
             assert!(m.run(&mut failing).is_err(), "the call rolls back");
             m
         };
-        same(make, pool_of, |m| {
+        check(make, pool_of, |m| {
             let s = m.pool();
             let h = s.handle_of(target(s, 2, 1));
             m.pool_mut().reroot(h)
         });
-        same(make, pool_of, |m| m.pool_mut().clear());
+        check(make, pool_of, |m| m.pool_mut().clear());
     }
 }
 
@@ -258,23 +272,23 @@ fn test_reroot_and_clear_walk_and_scan_on_a_stacked_root_leave_equal_pools() {
         m.run(&mut Scripted::good()).unwrap();
         m
     };
-    same(make, pool_of, |m| {
+    check(make, pool_of, |m| {
         let s = m.pool();
         let h = s.handle_of(target(s, 1, 2));
         m.pool_mut().reroot(h)
     });
-    same(make, pool_of, |m| m.pool_mut().clear());
+    check(make, pool_of, |m| m.pool_mut().clear());
 }
 
 #[test]
 fn test_clear_walk_and_scan_on_a_determinized_pool_leave_equal_pools() {
-    let mut p = EnvPool::<Leduc, Masked>::with_masks(
+    let mut envs = EnvPool::<Leduc, Masked>::with_masks(
         LeducConfig {},
         PoolOptions::new(NonZeroU32::MIN, Seed::new(7)),
     )
     .unwrap();
-    p.reset_all(Reseed::Keep).unwrap();
-    let root = p.snapshot(0).unwrap();
+    envs.reset_all(Reseed::Keep).unwrap();
+    let root = envs.snapshot(0).unwrap();
     let how = Determinization {
         agent: AgentSlot::new(0, 2).unwrap(),
         sampler_seed: Seed::new(11),
@@ -298,12 +312,12 @@ fn test_clear_walk_and_scan_on_a_determinized_pool_leave_equal_pools() {
             .find(|(i, n)| n.live && *i != s.root)
             .map(|(i, _)| i)
             .unwrap();
-        let h = s.handle_of(child);
-        assert_eq!(s.reroot(h), Err(SearchError::DeterminizedReroot));
-        let r = s.clear();
+        let handle = s.handle_of(child);
+        assert_eq!(s.reroot(handle), Err(SearchError::DeterminizedReroot));
+        let cleared = s.clear();
         assert_eq!(s.evict_roots, [] as [u32; 0]);
         let hash = s.tree_hash();
-        (r, full(s, hash))
+        (cleared, full(s, hash))
     });
     assert!(out[0].0.is_ok());
     let [walk, scan] = out;
@@ -317,13 +331,13 @@ fn test_reroot_walk_to_the_root_frees_nothing_and_to_a_leaf_frees_the_rest() {
         let m = make();
         live(m.pool()).len()
     };
-    same(make, pool_of, |m| {
+    check(make, pool_of, |m| {
         let r = m.pool().root();
         let out = m.pool_mut().reroot(r);
         assert_eq!(live(m.pool()).len(), before, "reroot to the root freed");
         out
     });
-    same(make, pool_of, |m| {
+    check(make, pool_of, |m| {
         let s = m.pool();
         let h = s.handle_of(target(s, 3, 0));
         let out = m.pool_mut().reroot(h);
@@ -437,7 +451,7 @@ fn retired_leaf() -> (Mcts<Connect4, Masked>, u32, u32) {
 
 #[test]
 fn test_reroot_and_clear_walk_with_a_retired_slot_do_not_free_it() {
-    same(retired_leaf, triple_pool, |triple| {
+    check(retired_leaf, triple_pool, |triple| {
         let handle = triple.0.pool().handle_of(triple.1);
         let result = triple.0.pool_mut().reroot(handle);
         assert!(
@@ -446,7 +460,7 @@ fn test_reroot_and_clear_walk_with_a_retired_slot_do_not_free_it() {
         );
         result
     });
-    same(retired_leaf, triple_pool, |triple| {
+    check(retired_leaf, triple_pool, |triple| {
         let result = triple.0.pool_mut().clear();
         assert!(
             !triple.0.pool().free.contains(&triple.2),
@@ -464,7 +478,7 @@ fn test_reroot_and_clear_walk_and_scan_then_a_run_give_equal_searches() {
         m.root_visits(&mut v);
         v
     };
-    same(
+    check(
         || grown(1_024, true, 2),
         pool_of,
         |m| {
@@ -474,7 +488,7 @@ fn test_reroot_and_clear_walk_and_scan_then_a_run_give_equal_searches() {
             visits(m)
         },
     );
-    same(
+    check(
         || grown(1_024, true, 2),
         pool_of,
         |m| {

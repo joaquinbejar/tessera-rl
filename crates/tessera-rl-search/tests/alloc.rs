@@ -159,24 +159,24 @@ fn test_search_set_root_walk_and_scan_do_not_allocate() {
 /// nodes: below a sixteenth of the capacity both calls walk, above it
 /// they scan (`root_path`, `WALK_RATIO` 16).
 fn test_search_reroot_and_clear_walk_and_scan_do_not_allocate() {
-    let mut p = EnvPool::<Connect4, Masked>::with_masks(
+    let mut envs = EnvPool::<Connect4, Masked>::with_masks(
         Connect4Config {},
         PoolOptions::new(NonZeroU32::MIN, Seed::new(1)),
     )
     .unwrap();
-    p.reset_all(Reseed::Keep).unwrap();
-    let root = p.snapshot(0).unwrap();
+    envs.reset_all(Reseed::Keep).unwrap();
+    let root = envs.snapshot(0).unwrap();
     // (capacity, simulations, walk): reroot's path, asserted before its
     // window; clear's path is read from the live count reroot left, before
     // its own window. 4096 slots and ~65 live nodes: both walk. 256 slots,
     // full under eviction: reroot scans, clear takes either path.
     for (capacity, simulations, walk) in [(4_096u32, 64u32, true), (256, 600, false)] {
-        let mut o = SearchOptions::new(
+        let mut opts = SearchOptions::new(
             NonZeroU32::new(capacity).unwrap(),
             NonZeroU32::new(8).unwrap(),
         );
-        o.eviction = Eviction::Oldest;
-        let pool = SearchPool::new(Connect4Config {}, o, &root, EnvPool::with_masks).unwrap();
+        opts.eviction = Eviction::Oldest;
+        let pool = SearchPool::new(Connect4Config {}, opts, &root, EnvPool::with_masks).unwrap();
         let mut cfg = tessera_rl_search::PuctConfig::default();
         cfg.simulations = simulations;
         let mut m = tessera_rl_search::Mcts::new(pool, cfg).unwrap();
@@ -189,18 +189,21 @@ fn test_search_reroot_and_clear_walk_and_scan_do_not_allocate() {
             let s = m.pool_mut();
             let top = s.root();
             let child = (0..7).find_map(|a| s.child(top, a).unwrap()).unwrap();
-            let n = allocations(|| s.reroot(child).unwrap());
-            assert_eq!(n, 0, "reroot at capacity {capacity} allocated {n} times");
+            let count = allocations(|| s.reroot(child).unwrap());
+            assert_eq!(
+                count, 0,
+                "reroot at capacity {capacity} allocated {count} times"
+            );
             // clear's path, pinned from the live count reroot left.
             let kept = u32::try_from(s.live_nodes()).unwrap();
             let clear_walks = kept.checked_mul(16).unwrap() < capacity;
             if walk {
                 assert!(clear_walks, "clear after a walking reroot walks");
             }
-            let n = allocations(|| s.clear().unwrap());
+            let count = allocations(|| s.clear().unwrap());
             assert_eq!(
-                n, 0,
-                "clear at capacity {capacity} (walk {clear_walks}) allocated {n} times"
+                count, 0,
+                "clear at capacity {capacity} (walk {clear_walks}) allocated {count} times"
             );
             assert_eq!(s.live_nodes(), 1);
         }
