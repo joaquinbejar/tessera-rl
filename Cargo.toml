@@ -150,6 +150,12 @@ unimplemented = "deny"
 unreachable = "deny"
 unwrap_used = "deny"
 
+[workspace.lints.cargo]
+# Cargo's own lint (#886): an unused dependency fails the build, where a
+# warning before went unnoticed (#883). RUSTFLAGS=-D warnings does not reach
+# cargo's lints. [dev-dependencies] are never checked (the cargo book).
+unused_dependencies = "deny"
+
 # Release wheels (docs/reviews/pgo-wheels-design.md). `release` itself, which
 # the tests and the wall-clock benches use, does not change.
 [profile.wheel]
