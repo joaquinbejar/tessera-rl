@@ -69,6 +69,8 @@ mod evict_tests;
 #[cfg(test)]
 mod journal_tests;
 #[cfg(test)]
+mod reroot_walk_tests;
+#[cfg(test)]
 mod root_walk_tests;
 #[cfg(test)]
 mod tests;

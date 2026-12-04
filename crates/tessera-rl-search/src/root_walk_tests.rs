@@ -19,18 +19,18 @@ use crate::{
     SearchError, SearchOptions, SearchPool,
 };
 
-type C4 = SearchPool<Connect4, Masked>;
+pub(crate) type C4 = SearchPool<Connect4, Masked>;
 
 /// Uniform priors; from call `fail_at` on, a non-finite value, so the
 /// call rolls back.
-struct Scripted {
-    calls: u32,
-    fail_at: u32,
+pub(crate) struct Scripted {
+    pub(crate) calls: u32,
+    pub(crate) fail_at: u32,
 }
 
 impl Scripted {
     /// An evaluator that never fails.
-    fn good() -> Self {
+    pub(crate) fn good() -> Self {
         Self {
             calls: 0,
             fail_at: u32::MAX,
@@ -57,7 +57,7 @@ impl<E: Environment> Evaluator<E> for Scripted {
     }
 }
 
-fn c4_root() -> Record<Connect4> {
+pub(crate) fn c4_root() -> Record<Connect4> {
     let mut p = EnvPool::<Connect4, Masked>::with_masks(
         Connect4Config {},
         PoolOptions::new(NonZeroU32::MIN, Seed::new(1)),
@@ -67,7 +67,7 @@ fn c4_root() -> Record<Connect4> {
     p.snapshot(0).unwrap()
 }
 
-fn options(capacity: u32, lists: bool) -> SearchOptions {
+pub(crate) fn options(capacity: u32, lists: bool) -> SearchOptions {
     let mut o = SearchOptions::new(
         NonZeroU32::new(capacity).unwrap(),
         NonZeroU32::new(8).unwrap(),
@@ -79,7 +79,7 @@ fn options(capacity: u32, lists: bool) -> SearchOptions {
     o
 }
 
-fn cfg(simulations: u32) -> PuctConfig {
+pub(crate) fn cfg(simulations: u32) -> PuctConfig {
     PuctConfig {
         simulations,
         ..PuctConfig::default()
@@ -87,7 +87,7 @@ fn cfg(simulations: u32) -> PuctConfig {
 }
 
 /// A Connect4 search grown by `runs` calls of 64 simulations.
-fn grown(capacity: u32, lists: bool, runs: u32) -> Mcts<Connect4, Masked> {
+pub(crate) fn grown(capacity: u32, lists: bool, runs: u32) -> Mcts<Connect4, Masked> {
     let pool = SearchPool::new(
         Connect4Config {},
         options(capacity, lists),
@@ -380,7 +380,7 @@ fn test_replace_root_walk_on_a_determinized_pool_leaves_equal_pools() {
 /// A search that evicted before `set_root`: node evictions (64 slots,
 /// 256 simulations a call) or edge evictions (1024 slots, an edge
 /// capacity of 512 entries). The walk follows the links eviction left.
-fn evicted(edges: bool) -> Mcts<Connect4, Masked> {
+pub(crate) fn evicted(edges: bool) -> Mcts<Connect4, Masked> {
     let mut o = if edges {
         let mut o = options(1_024, false);
         o.edge_capacity = NonZeroU32::new(512);
