@@ -158,13 +158,14 @@ fn test_reroot_and_clear_walk_and_scan_on_seeded_trees_leave_equal_pools() {
     // Second-stage calls (64 cases, 2 first calls, 2 second calls: 128
     // reroots and 128 clears), after every hold is released, as these
     // seeds give (read from a probe run): [reroot Ok, reroot
-    // Held, clear Ok, clear Held, reroots that freed, clears that freed].
+    // Held, clear Ok, clear Held, reroots that freed, clears that freed,
+    // chains whose first call freed, chains in which both calls freed].
     // "Freed" is a lower live count after the call; an Ok reroot to the
     // root frees nothing and shows nothing of the walk.
     // Read from probe p4 at 7d46cd8b (p4-results/probe.log): every call Ok;
     // the 36 reroots that free nothing are reroots to the root.
-    const SEEDED: [u32; 6] = [128, 0, 128, 0, 92, 128];
-    let mut tally = [0u32; 6];
+    const SEEDED: [u32; 8] = [128, 0, 128, 0, 92, 128, u32::MAX, u32::MAX];
+    let mut tally = [0u32; 8];
     for case in 0..64u64 {
         let rnd = |k| draw(SEED, case * 16 + k);
         let capacity = if rnd(0) % 2 == 0 { 256 } else { 4_096 };
@@ -208,11 +209,13 @@ fn test_reroot_and_clear_walk_and_scan_on_seeded_trees_leave_equal_pools() {
         for first_clear in [false, true] {
             let chained = |second_clear: bool| {
                 move |pair: &mut (Mcts<Connect4, Masked>, u32)| {
+                    let at_first = pair.0.pool().live_nodes();
                     let first = if first_clear {
                         clear(pair)
                     } else {
                         reroot(pair)
                     };
+                    let first_freed = pair.0.pool().live_nodes() < at_first;
                     pair.0.run(&mut Scripted::good()).unwrap();
                     // The holds are released before the second stage, so
                     // it shows the walk freeing rather than Held again.
@@ -230,21 +233,24 @@ fn test_reroot_and_clear_walk_and_scan_on_seeded_trees_leave_equal_pools() {
                     } else {
                         reroot(pair)
                     };
-                    (first, second, pair.0.pool().live_nodes() < before)
+                    let freed = pair.0.pool().live_nodes() < before;
+                    (first, second, first_freed, freed)
                 }
             };
             for second_clear in [false, true] {
-                let (_, second, freed) = same(make, pair_pool, chained(second_clear));
+                let (_, second, first_freed, freed) = same(make, pair_pool, chained(second_clear));
                 let at = if second_clear { 2 } else { 0 };
                 let held = usize::from(second.is_err());
                 tally[at + held] += 1;
                 tally[4 + at / 2] += u32::from(freed);
+                tally[6] += u32::from(first_freed);
+                tally[7] += u32::from(first_freed && freed);
             }
         }
     }
     assert_eq!(
         tally, SEEDED,
-        "second-stage [reroot Ok, reroot Held, clear Ok, clear Held, reroot freed, clear freed]"
+        "[reroot Ok, reroot Held, clear Ok, clear Held, reroot freed, clear freed, chains first freed, chains both freed]"
     );
 }
 

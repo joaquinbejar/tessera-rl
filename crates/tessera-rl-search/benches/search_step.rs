@@ -360,6 +360,8 @@ fn bench_reroot_clear(c: &mut Criterion) {
 /// (`*_near_16384`, a call of 1000 simulations: about 1001 live nodes,
 /// times 16 below the capacity). Each iteration regrows the tree untimed
 /// with `set_root` and a call, then times the one operation.
+/// `reroot_*` reroots to the most visited root action whose child is live,
+/// chosen untimed: on a full pool, the scan path to a live child.
 fn bench_reroot_clear_sized(c: &mut Criterion) {
     let mut group = c.benchmark_group("search");
     let start = root();
@@ -398,13 +400,19 @@ fn bench_reroot_clear_sized(c: &mut Criterion) {
                 for _ in 0..iters {
                     regrow(&mut m);
                     m.root_visits(&mut visits);
-                    let best = (0u32..)
-                        .zip(visits)
-                        .max_by_key(|&(a, v)| (v, core::cmp::Reverse(a)))
-                        .map_or(0, |(a, _)| a);
+                    // The most visited root action whose child is live: on a
+                    // full pool eviction may have dropped the most visited
+                    // one's child.
                     let root = m.pool().root();
-                    let child = m.pool().child(root, best).unwrap();
-                    assert!(child.is_some(), "the most visited root action has a child");
+                    let child = (0u32..)
+                        .zip(visits)
+                        .filter_map(|(a, v)| {
+                            let c = m.pool().child(root, a).unwrap()?;
+                            Some((v, core::cmp::Reverse(a), c))
+                        })
+                        .max_by_key(|&(v, a, _)| (v, a))
+                        .map(|(_, _, c)| c);
+                    assert!(child.is_some(), "some root action has a live child");
                     let child = child.unwrap();
                     let begun = Instant::now();
                     let done = m.pool_mut().reroot(black_box(child));
