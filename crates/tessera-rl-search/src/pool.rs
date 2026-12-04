@@ -1660,8 +1660,14 @@ where
             if self.node(parent).is_some_and(|n| n.terminal) {
                 return Err(SearchError::TerminalNode);
             }
-            if self.edge(parent, action).is_some_and(|e| e.child != NONE) {
-                return Err(SearchError::AlreadyExpanded { action });
+            match self.edge(parent, action) {
+                // ADR-0106 decision 3: an action outside the parent's block
+                // is refused. The commit reads this entry (#876).
+                None => return Err(SearchError::IllegalAction { action }),
+                Some(e) if e.child != NONE => {
+                    return Err(SearchError::AlreadyExpanded { action });
+                }
+                Some(_) => {}
             }
             if self
                 .planned
@@ -1675,6 +1681,10 @@ where
                 .get(idx(parent))
                 .ok_or(SearchError::TerminalNode)?;
             let agent = self.actor(record)?;
+            // Unreachable since #876: a non-acting searcher's block is joint
+            // 0 alone, so the block check above refuses any other action
+            // first. Kept so that the skipped mask row in `load_scratch`
+            // never depends on how that block is built.
             if agent.is_none() && action != 0 {
                 return Err(SearchError::IllegalAction { action });
             }
@@ -1756,6 +1766,11 @@ where
     /// acting agent), too many requests, no free slot (strict) or nothing
     /// evictable, an exhausted counter, or a scratch pool error. On error
     /// the tree and its counters are unchanged.
+    ///
+    /// An action is illegal when it is not in the parent's edge block (its
+    /// legal joints when the parent was created, ADR-0106 decision 3), when
+    /// the mask of the parent's restored record forbids it, or, on a pool
+    /// without masks, when it is not a canonical joint.
     pub fn expand(
         &mut self,
         requests: &[(NodeHandle, u32)],
@@ -1899,8 +1914,18 @@ where
             }
             let terminal = self.child_terminal.get(row).copied().unwrap_or(false);
             // The parent edge's arena entry, found once: for `parent_k` and
-            // for the child write below (#849). Committing a child changes
-            // no other node's block, so the entry stays valid.
+            // for the child write below (#849). It exists whatever the
+            // environment's mask does (#876), by three facts: (1)
+            // `plan_requests` refuses a request whose action has no entry in
+            // the parent's block; (2) `plan_evictions_inner` (node
+            // evictions) and `protect_batch` (edge evictions) protect the
+            // path of every planned parent, which is enough because an
+            // edge's child has that node as its parent (evict.rs header),
+            // and nothing changes the tree between `stage` and this commit;
+            // (3) the commit and an eviction write only the `child` field of
+            // an existing entry of another node's block, and never change a
+            // planned parent's `first`, `len` or joints (the arena has no
+            // compaction).
             let pos = self.edge_pos(p.parent, p.action);
             debug_assert!(
                 pos.is_some(),
