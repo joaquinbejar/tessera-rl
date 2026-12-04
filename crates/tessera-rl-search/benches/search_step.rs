@@ -300,5 +300,60 @@ fn bench_arena(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench, bench_arena);
+/// #884: reroot to a child and clear, against capacity, apart from
+/// `bench_arena` so each stays within clippy's function length.
+fn bench_reroot_clear(c: &mut Criterion) {
+    let mut group = c.benchmark_group("search");
+    let mut cfg = PuctConfig::default();
+    cfg.simulations = 256;
+    let start = root();
+    // #884: reroot to a child and clear, each timed alone on the tree a
+    // 256-simulation call grew (about 257 live nodes at every capacity);
+    // the untimed set_root before each call gives every call the same tree.
+    for capacity in [1_024u32, 16_384, 262_144] {
+        let mut m = Mcts::new(pool(capacity, 8), cfg).unwrap();
+        group.bench_function(format!("reroot_after_run_{capacity}"), |b| {
+            b.iter_custom(|iters| {
+                let mut total = Duration::ZERO;
+                let mut visits = [0u32; 7];
+                for _ in 0..iters {
+                    m.pool_mut().set_root(&start).unwrap();
+                    m.run(&mut Uniform).unwrap();
+                    m.root_visits(&mut visits);
+                    let best = (0u32..)
+                        .zip(visits)
+                        .max_by_key(|&(a, v)| (v, core::cmp::Reverse(a)))
+                        .map_or(0, |(a, _)| a);
+                    let root = m.pool().root();
+                    let child = m.pool().child(root, best).unwrap();
+                    assert!(child.is_some(), "the most visited root action has a child");
+                    let child = child.unwrap();
+                    let begun = Instant::now();
+                    let done = m.pool_mut().reroot(black_box(child));
+                    total += begun.elapsed();
+                    black_box(done).unwrap();
+                }
+                total
+            });
+        });
+        group.bench_function(format!("clear_after_run_{capacity}"), |b| {
+            b.iter_custom(|iters| {
+                let mut total = Duration::ZERO;
+                for _ in 0..iters {
+                    m.pool_mut().set_root(&start).unwrap();
+                    m.run(&mut Uniform).unwrap();
+                    let begun = Instant::now();
+                    let done = m.pool_mut().clear();
+                    total += begun.elapsed();
+                    black_box(done).unwrap();
+                    assert_eq!(m.pool().live_nodes(), 1, "clear keeps only the root");
+                }
+                total
+            });
+        });
+    }
+    group.finish();
+}
+
+criterion_group!(benches, bench, bench_arena, bench_reroot_clear);
 criterion_main!(benches);
