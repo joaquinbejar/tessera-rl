@@ -688,7 +688,8 @@ fn test_gang_adaptive_shutdown_joins_spinning_workers() {
 }
 
 /// Whether the one worker is parked `probe` after a job, once the gang
-/// has seen `gap`-long waits between jobs, and how long the probe took.
+/// has seen `gap`-long waits between jobs, and how long the probe took,
+/// counted from before the last job's run.
 #[cfg(all(not(loom), not(miri)))]
 fn trial(
     adaptive_cap_ns: Option<u64>,
@@ -704,10 +705,14 @@ fn trial(
         assert!(!gang.run(&f).unwrap());
         std::thread::sleep(gap);
     }
-    assert!(!gang.run(&f).unwrap());
-    // The probe's real length: longer than `probe` when the main thread
-    // is descheduled.
+    // The clock starts before the last run, so the time taken covers the
+    // run, the main thread's wake from it and the probe: it bounds the
+    // worker's wait, which starts inside the run (after its decrement),
+    // from above. A main thread woken late from the run, or descheduled
+    // through the probe, then makes the trial long rather than wrong
+    // (#880).
     let start = std::time::Instant::now();
+    assert!(!gang.run(&f).unwrap());
     std::thread::sleep(probe);
     let parked = gang.shared.parked.load(Ordering::SeqCst) > 0;
     (parked, start.elapsed())
@@ -731,24 +736,37 @@ fn parks_in_some_trial(
 }
 
 /// Whether the worker is still spinning after the probe, in the first of
-/// `trials` fresh trials whose probe lasted less than `gap`; `false` if no
-/// probe was that short, so a loaded host cannot pass the check vacuously
-/// (#471). A longer probe can outlast the learned budget, and the worker
-/// then parks by design.
+/// `trials` fresh trials that took less than `gap` from before the last run
+/// (so the worker waited less than `gap`, inside its learned budget); an
+/// error if that worker had parked, or if no trial was that short, so a
+/// loaded host cannot pass the check vacuously (#471). A longer trial can
+/// outlast the learned budget, and the worker then parks by design: it is
+/// skipped. Skips can add up under heavy load, and a worker descheduled
+/// between its decrement and its wait clock still learns a short gap
+/// (#880). The error names the way it failed and every trial's time.
 #[cfg(all(not(loom), not(miri)))]
 fn spins_through_some_probe(
     adaptive_cap_ns: Option<u64>,
     gap: std::time::Duration,
     probe: std::time::Duration,
     trials: usize,
-) -> bool {
+) -> Result<(), String> {
+    let mut took_all = Vec::with_capacity(trials);
     for _ in 0..trials {
         let (parked, took) = trial(adaptive_cap_ns, gap, probe);
+        took_all.push(took);
         if took < gap {
-            return !parked;
+            if parked {
+                return Err(format!(
+                    "a counted trial's worker had parked; trials took {took_all:?}"
+                ));
+            }
+            return Ok(());
         }
     }
-    false
+    Err(format!(
+        "all {trials} trials took at least {gap:?} and were skipped; trials took {took_all:?}"
+    ))
 }
 
 /// Trials for each expectation of the adaptive-wait test (#471).
@@ -764,12 +782,8 @@ fn test_gang_adaptive_worker_spins_through_a_learned_gap() {
     assert!(parks_in_some_trial(None, gap, probe, PARK_TRIALS));
     // Adaptive, cap 50 ms: the learned budget (about 2 x 2 ms) covers the
     // probe.
-    assert!(spins_through_some_probe(
-        Some(50_000_000),
-        gap,
-        probe,
-        PARK_TRIALS
-    ));
+    let spun = spins_through_some_probe(Some(50_000_000), gap, probe, PARK_TRIALS);
+    assert!(spun.is_ok(), "{spun:?}");
     // Adaptive, cap 0.2 ms: the cap ends the spinning before the probe.
     assert!(parks_in_some_trial(Some(200_000), gap, probe, PARK_TRIALS));
     // Adaptive, cap 50 ms, but back-to-back jobs taught a tiny EWMA: the
