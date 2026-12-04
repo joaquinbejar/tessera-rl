@@ -161,7 +161,9 @@ fn test_reroot_and_clear_walk_and_scan_on_seeded_trees_leave_equal_pools() {
     // Held, clear Ok, clear Held, reroots that freed, clears that freed].
     // "Freed" is a lower live count after the call; an Ok reroot to the
     // root frees nothing and shows nothing of the walk.
-    const SEEDED: [u32; 6] = [u32::MAX; 6];
+    // Read from probe p4 at 7d46cd8b (p4-results/probe.log): every call Ok;
+    // the 36 reroots that free nothing are reroots to the root.
+    const SEEDED: [u32; 6] = [128, 0, 128, 0, 92, 128];
     let mut tally = [0u32; 6];
     for case in 0..64u64 {
         let rnd = |k| draw(SEED, case * 16 + k);
