@@ -210,15 +210,22 @@ fn test_set_block_journal_on_not_fresh_rolls_back_to_pre_call_state() {
     s.set_block(slot, Some(1), true, None);
     assert_eq!(s.edges[base + 3], Edge::EMPTY);
     assert!(!s.nodes[usize::try_from(slot).unwrap()].evaluated);
-    assert!(!s.journal.edges.is_empty());
+    // The edge with statistics was journalled before it was emptied.
+    assert!(
+        s.journal
+            .edges
+            .iter()
+            .any(|&(i, e)| i == base + 3 && e.visits == 7)
+    );
     s.rollback();
     assert_eq!(state(&s), before);
 }
 
-/// (d) The in-call fast path: the journal is on and `commit_staged`
-/// passes `journal == false` for slots free when the call began. The
-/// children's blocks must add no edge or action journal entries, and a
-/// rollback must restore the tree as it was before the call.
+/// (d) An expand inside an open journal: `commit_staged` passes
+/// `journal == false` for slots free when the call began. The test
+/// observes that the children's blocks add no edge or action journal
+/// entries and that a rollback restores the tree as it was before the
+/// call; which write path ran is not observable from the state.
 #[test]
 fn test_set_block_journal_on_fresh_slots_no_entries_and_rolls_back() {
     let mut s = pool("");
@@ -234,12 +241,9 @@ fn test_set_block_journal_on_fresh_slots_no_entries_and_rolls_back() {
     let slots = expand_root(&mut s, &all);
     for (row, &slot) in slots.iter().enumerate() {
         assert!(s.row_is_full(Some(row)));
-        // The slot came from the call's starting free list, so the caller
-        // passes `journal == false` and the fast path runs although the
-        // journal is on.
-        let caller_journal = false;
-        let must_journal = caller_journal && s.journal.on();
-        assert!(block_fast_path(s.lists.is_none(), must_journal, || true));
+        // The slot came from the call's starting free list, so the commit
+        // passes `journal == false`: the entry checks below show no entry
+        // was journalled for its block.
         let base = s.block_base(slot);
         let block = base..base + 7;
         assert!(s.journal.edges.iter().all(|&(i, _)| !block.contains(&i)));
@@ -257,8 +261,8 @@ fn test_set_block_journal_on_fresh_slots_no_entries_and_rolls_back() {
 }
 
 /// (e) The root's block (`child_row` `None`, as `set_root` and the
-/// constructors write it): with the journal off and a full root row the
-/// fast path runs; it must equal the per-entry write and leave both
+/// constructors write it), written by `set_block` with the journal off and
+/// a full root row: it must equal the per-entry write and leave both
 /// legal-row buffers unchanged.
 #[test]
 fn test_set_block_root_row_fast_path_same_state_and_rows_unchanged() {
@@ -269,9 +273,6 @@ fn test_set_block_root_row_fast_path_same_state_and_rows_unchanged() {
     let reference = state(&a);
     let (root_legal, child_masks) = (a.root_legal.clone(), a.child_masks.clone());
     assert!(a.row_is_full(None));
-    let caller_journal = true;
-    let must_journal = caller_journal && a.journal.on();
-    assert!(block_fast_path(a.lists.is_none(), must_journal, || true));
     poison(&mut a, root);
     poison(&mut b, root);
     a.set_block(root, None, true, None);
