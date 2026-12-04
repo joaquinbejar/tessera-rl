@@ -297,6 +297,16 @@ fn bench_arena(c: &mut Criterion) {
         );
         set_root_after(format!("set_root_full_{capacity}"), m);
     }
+    group.finish();
+}
+
+/// #884: reroot to a child and clear, against capacity, apart from
+/// `bench_arena` so each stays within clippy's function length.
+fn bench_reroot_clear(c: &mut Criterion) {
+    let mut group = c.benchmark_group("search");
+    let mut cfg = PuctConfig::default();
+    cfg.simulations = 256;
+    let start = root();
     // #884: reroot to a child and clear, each timed alone on the tree a
     // 256-simulation call grew (about 257 live nodes at every capacity);
     // the untimed set_root before each call gives every call the same tree.
@@ -345,5 +355,5 @@ fn bench_arena(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench, bench_arena);
+criterion_group!(benches, bench, bench_arena, bench_reroot_clear);
 criterion_main!(benches);
