@@ -155,8 +155,14 @@ fn target(s: &C4, kind: u64, pick: u64) -> u32 {
 #[test]
 fn test_reroot_and_clear_walk_and_scan_on_seeded_trees_leave_equal_pools() {
     const SEED: u64 = 884;
-    const SEEDED_OKS: u32 = u32::MAX;
-    let mut oks = 0u32;
+    // Second-stage calls (64 cases, 2 first calls, 2 second calls: 128
+    // reroots and 128 clears), after every hold is released, as these
+    // seeds give (read from a probe run): [reroot Ok, reroot
+    // Held, clear Ok, clear Held, reroots that freed, clears that freed].
+    // "Freed" is a lower live count after the call; an Ok reroot to the
+    // root frees nothing and shows nothing of the walk.
+    const SEEDED: [u32; 6] = [u32::MAX; 6];
+    let mut tally = [0u32; 6];
     for case in 0..64u64 {
         let rnd = |k| draw(SEED, case * 16 + k);
         let capacity = if rnd(0) % 2 == 0 { 256 } else { 4_096 };
@@ -206,24 +212,38 @@ fn test_reroot_and_clear_walk_and_scan_on_seeded_trees_leave_equal_pools() {
                         reroot(pair)
                     };
                     pair.0.run(&mut Scripted::good()).unwrap();
+                    // The holds are released before the second stage, so
+                    // it shows the walk freeing rather than Held again.
+                    let pool = pair.0.pool_mut();
+                    for slot in live(pool) {
+                        while pool.nodes[slot as usize].holds > 0 {
+                            let handle = pool.handle_of(slot);
+                            pool.release(handle).unwrap();
+                        }
+                    }
                     pair.1 = target(pair.0.pool(), kind, rnd(11));
+                    let before = pair.0.pool().live_nodes();
                     let second = if second_clear {
                         clear(pair)
                     } else {
                         reroot(pair)
                     };
-                    (first, second)
+                    (first, second, pair.0.pool().live_nodes() < before)
                 }
             };
             for second_clear in [false, true] {
-                let (_, second) = same(make, pair_pool, chained(second_clear));
-                oks += u32::from(second.is_ok());
+                let (_, second, freed) = same(make, pair_pool, chained(second_clear));
+                let at = if second_clear { 2 } else { 0 };
+                let held = usize::from(second.is_err());
+                tally[at + held] += 1;
+                tally[4 + at / 2] += u32::from(freed);
             }
         }
     }
-    // Second-stage calls (64 cases, 2 first calls, 2 second calls) that
-    // returned Ok, as these seeds give: the walk frees on that many.
-    assert_eq!(oks, SEEDED_OKS, "second-stage Ok calls of 256");
+    assert_eq!(
+        tally, SEEDED,
+        "second-stage [reroot Ok, reroot Held, clear Ok, clear Held, reroot freed, clear freed]"
+    );
 }
 
 #[test]
@@ -406,7 +426,6 @@ fn test_reroot_walk_with_a_hold_inside_the_kept_subtree_succeeds() {
     assert_eq!(out, Ok(()));
 }
 
-/// The slots of `top`'s subtree, `top` first.
 /// The outcome `reroot(top)` (`Some(top)`) or `clear` (`None`) owes on
 /// `pool`, computed apart from both paths: `Held` with the smallest held
 /// live slot that the call would free, else `Ok`.
@@ -419,6 +438,7 @@ fn expected(pool: &C4, top: Option<u32>) -> Result<(), SearchError> {
         .map_or(Ok(()), |slot| Err(SearchError::Held { slot }))
 }
 
+/// The slots of `top`'s subtree, `top` first.
 fn subtree(pool: &C4, top: u32) -> Vec<u32> {
     let mut inside = vec![top];
     let mut next = 0;
