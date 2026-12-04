@@ -14,6 +14,7 @@ use tessera_rl_engine::{EnvPool, MaskProvider, Masked, PoolOptions, Reseed, Tran
 use tessera_rl_games::{Connect4, Connect4Config, Leduc, LeducConfig};
 use tessera_rl_num::identity::Seed;
 
+use crate::arena::ListScalars;
 use crate::pool::{Edge, NONE, Node, RootPath};
 use crate::root_walk_tests::{C4, Scripted, cfg, evicted, grown, options};
 use crate::{Determinization, Mcts, NodeHandle, SearchError, SearchPool};
@@ -27,7 +28,7 @@ struct Full {
     nodes: Vec<Node>,
     edges: Vec<Edge>,
     actions: Vec<u32>,
-    lists: Option<(Vec<u32>, Vec<u32>, Vec<u64>)>,
+    lists: Option<(Vec<u32>, Vec<u32>, Vec<u64>, ListScalars)>,
 }
 
 fn full<E: Environment, M: MaskProvider<E>>(s: &SearchPool<E, M>, hash: u64) -> Full {
@@ -38,10 +39,14 @@ fn full<E: Environment, M: MaskProvider<E>>(s: &SearchPool<E, M>, hash: u64) -> 
         nodes: s.nodes.clone(),
         edges: s.edges.clone(),
         actions: s.edge_actions.clone(),
-        lists: s
-            .lists
-            .as_ref()
-            .map(|l| (l.heads.clone(), l.head_epoch.clone(), l.nonempty.clone())),
+        lists: s.lists.as_ref().map(|l| {
+            (
+                l.heads.clone(),
+                l.head_epoch.clone(),
+                l.nonempty.clone(),
+                l.scalars,
+            )
+        }),
     }
 }
 
@@ -161,6 +166,30 @@ fn test_reroot_and_clear_walk_and_scan_on_seeded_trees_leave_equal_pools() {
         };
         same(make, pair_pool, reroot);
         same(make, pair_pool, |pair| pair.0.pool_mut().clear());
+        // Tree reuse: a first reroot or clear, a further call, then reroot
+        // and clear again, each step along the same forced path.
+        for first_clear in [false, true] {
+            let chained = |second_clear: bool| {
+                move |pair: &mut (Mcts<Connect4, Masked>, u32)| {
+                    let first = if first_clear {
+                        pair.0.pool_mut().clear()
+                    } else {
+                        reroot(pair)
+                    };
+                    pair.0.run(&mut Scripted::good()).unwrap();
+                    let pool = pair.0.pool();
+                    let again = pool.handle_of(target(pool, kind, rnd(11)));
+                    let second = if second_clear {
+                        pair.0.pool_mut().clear()
+                    } else {
+                        pair.0.pool_mut().reroot(again)
+                    };
+                    (first, second)
+                }
+            };
+            same(make, pair_pool, chained(false));
+            same(make, pair_pool, chained(true));
+        }
     }
 }
 

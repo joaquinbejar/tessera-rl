@@ -1328,6 +1328,7 @@ where
             RootPath::Walk => {
                 // `collect_tree` pushes the root first: drop it, keep the rest.
                 self.collect_tree();
+                debug_assert_eq!(self.evict_roots.first(), Some(&self.root));
                 if !self.evict_roots.is_empty() {
                     self.evict_roots.swap_remove(0);
                 }

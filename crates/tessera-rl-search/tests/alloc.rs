@@ -166,11 +166,10 @@ fn test_search_reroot_and_clear_walk_and_scan_do_not_allocate() {
     .unwrap();
     p.reset_all(Reseed::Keep).unwrap();
     let root = p.snapshot(0).unwrap();
-    // (capacity, simulations, walk): reroot's path, asserted before the
-    // window. 4096 slots and ~65 live nodes walk, and clear after it walks
-    // too (reroot only lowers the live count); 256 slots, full under
-    // eviction, scan, and clear then takes either path (the kept subtree
-    // may hold fewer than 16 nodes).
+    // (capacity, simulations, walk): reroot's path, asserted before its
+    // window; clear's path is read from the live count reroot left, before
+    // its own window. 4096 slots and ~65 live nodes: both walk. 256 slots,
+    // full under eviction: reroot scans, clear takes either path.
     for (capacity, simulations, walk) in [(4_096u32, 64u32, true), (256, 600, false)] {
         let mut o = SearchOptions::new(
             NonZeroU32::new(capacity).unwrap(),
@@ -190,13 +189,18 @@ fn test_search_reroot_and_clear_walk_and_scan_do_not_allocate() {
             let s = m.pool_mut();
             let top = s.root();
             let child = (0..7).find_map(|a| s.child(top, a).unwrap()).unwrap();
-            let n = allocations(|| {
-                s.reroot(child).unwrap();
-                s.clear().unwrap();
-            });
+            let n = allocations(|| s.reroot(child).unwrap());
+            assert_eq!(n, 0, "reroot at capacity {capacity} allocated {n} times");
+            // clear's path, pinned from the live count reroot left.
+            let kept = u32::try_from(s.live_nodes()).unwrap();
+            let clear_walks = kept.checked_mul(16).unwrap() < capacity;
+            if walk {
+                assert!(clear_walks, "clear after a walking reroot walks");
+            }
+            let n = allocations(|| s.clear().unwrap());
             assert_eq!(
                 n, 0,
-                "reroot and clear at capacity {capacity} allocated {n} times"
+                "clear at capacity {capacity} (walk {clear_walks}) allocated {n} times"
             );
             assert_eq!(s.live_nodes(), 1);
         }
