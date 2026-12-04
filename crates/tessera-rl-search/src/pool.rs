@@ -1326,8 +1326,8 @@ where
         self.debug_check_between_calls();
         match self.tree_path() {
             RootPath::Walk => {
-                // `collect_tree` pushes the root first: drop it, keep the rest.
-                self.collect_tree();
+                // The walk pushes the root first: drop it, keep the rest.
+                self.collect_tree_except(NONE);
                 debug_assert_eq!(self.evict_roots.first(), Some(&self.root));
                 if !self.evict_roots.is_empty() {
                     self.evict_roots.swap_remove(0);
@@ -1393,15 +1393,30 @@ where
     }
 
     /// Collects every slot of the root's tree into `evict_roots`, through
-    /// the blocks' children, the root first; empty without a live root
-    /// (#872).
+    /// the blocks' children; empty without a live root (#872).
     fn collect_tree(&mut self) {
-        self.collect_tree_except(NONE);
+        self.evict_roots.clear();
+        self.stack.clear();
+        if self.node(self.root).is_some_and(|n| n.live) {
+            self.stack.push(self.root);
+        }
+        while let Some(slot) = self.stack.pop() {
+            self.evict_roots.push(slot);
+            for i in self.block_range(slot) {
+                if let Some(&Edge { child, .. }) = self.edges.get(i)
+                    && child != NONE
+                {
+                    self.stack.push(child);
+                }
+            }
+        }
     }
 
-    /// [`Self::collect_tree`] without the subtree under `skip` (with
-    /// `skip`): the walk does not descend into it (#884). `NONE` skips
-    /// nothing; the root skips everything.
+    /// The walk of `reroot` and `clear` (#884): [`Self::collect_tree`]'s
+    /// collection, the root first, without the subtree under `skip` (with
+    /// `skip`). `NONE` skips nothing; the root skips everything. Kept apart
+    /// from `collect_tree` so `set_root`'s walk stays as it was (#884 step
+    /// 2b).
     fn collect_tree_except(&mut self, skip: u32) {
         self.evict_roots.clear();
         self.stack.clear();
@@ -1421,8 +1436,8 @@ where
         }
     }
 
-    /// The lowest held slot of `evict_roots`, as the scan's
-    /// [`Self::held_outside`] reports the first in slot order.
+    /// `reroot` and `clear` only: the lowest held slot of `evict_roots`, as
+    /// the scan's [`Self::held_outside`] reports the first in slot order.
     fn collected_held(&self) -> Option<u32> {
         self.evict_roots
             .iter()
@@ -1431,8 +1446,8 @@ where
             .min()
     }
 
-    /// Frees `evict_roots` in ascending slot order, as `free_unprotected`
-    /// frees: the free list and the block lists end as the scan leaves
+    /// `reroot` and `clear` only: frees `evict_roots` in ascending slot
+    /// order, as `free_unprotected` frees: the free list and the block lists end as the scan leaves
     /// them. Leaves `evict_roots` empty.
     fn free_collected(&mut self) {
         self.evict_roots.sort_unstable();
@@ -1444,8 +1459,8 @@ where
         self.evict_roots.clear();
     }
 
-    /// The path of `replace_root`, `reroot` and `clear`: [`root_path`],
-    /// or the test override.
+    /// The path of `reroot` and `clear`: [`root_path`], or the test
+    /// override.
     fn tree_path(&self) -> RootPath {
         #[cfg(test)]
         if let Some(path) = self.force_root_path {
@@ -1482,7 +1497,9 @@ where
 
     /// [`Self::set_root`] without the mode check.
     pub(crate) fn replace_root(&mut self, record: &Record<E>) -> Result<NodeHandle, SearchError> {
-        let path = self.tree_path();
+        let path = root_path(self.capacity, self.free.len());
+        #[cfg(test)]
+        let path = self.force_root_path.unwrap_or(path);
         self.replace_root_by(record, path)
     }
 
@@ -1502,7 +1519,12 @@ where
         let (held, reusable) = match path {
             RootPath::Walk => {
                 self.collect_tree();
-                let held = self.collected_held();
+                let held = self
+                    .evict_roots
+                    .iter()
+                    .copied()
+                    .filter(|&s| self.node(s).is_some_and(|n| n.holds > 0))
+                    .min();
                 let reusable = self
                     .evict_roots
                     .iter()
@@ -1529,7 +1551,17 @@ where
             }
         };
         match path {
-            RootPath::Walk => self.free_collected(),
+            RootPath::Walk => {
+                // Ascending slot order, as `free_unprotected` frees: the
+                // free list and the block lists end as the scan leaves them.
+                self.evict_roots.sort_unstable();
+                for i in 0..self.evict_roots.len() {
+                    if let Some(&slot) = self.evict_roots.get(i) {
+                        self.free_slot(slot);
+                    }
+                }
+                self.evict_roots.clear();
+            }
             RootPath::Scan => self.free_unprotected(),
         }
         let Some(slot) = self.free_pop() else {
