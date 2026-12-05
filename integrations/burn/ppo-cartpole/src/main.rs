@@ -10,6 +10,11 @@
 //! `--smoke` runs two rollouts and checks the losses are finite. `--gate` is
 //! the example sanity gate: exit 0 when the mean return of the last 20
 //! episodes reaches 195 within `--steps` (default 100 000).
+//!
+//! The example reads the pool's observation bytes itself (`ppo.rs`,
+//! `observations`) and builds its tensors with `TensorData`. The adapter's
+//! intended use, from pool outputs to tensors and back to actions, is the
+//! example in the crate docs of `tessera-rl-burn`.
 
 mod model;
 mod ppo;
