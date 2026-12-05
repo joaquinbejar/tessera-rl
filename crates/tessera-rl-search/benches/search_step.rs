@@ -355,5 +355,95 @@ fn bench_reroot_clear(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, bench, bench_arena, bench_reroot_clear);
+/// #884: reroot and clear on a full pool (`*_full_*`, the scan in every
+/// build) and on the largest tree the walk still takes at 16 384 slots
+/// (`*_near_16384`, a call of 1000 simulations: about 1001 live nodes,
+/// times 16 below the capacity). Each iteration regrows the tree untimed
+/// with `set_root` and a call, then times the one operation.
+/// `reroot_*` reroots to the most visited root action whose child is live,
+/// chosen untimed: on a full pool, the scan path to a live child.
+fn bench_reroot_clear_sized(c: &mut Criterion) {
+    let mut group = c.benchmark_group("search");
+    let start = root();
+    let cases = [
+        ("full_1024", 1_024u32, 1_024u32),
+        ("full_16384", 16_384, 16_384),
+        ("near_16384", 16_384, 1_000),
+    ];
+    for (tag, capacity, simulations) in cases {
+        let mut sized_cfg = PuctConfig::default();
+        sized_cfg.simulations = simulations;
+        let near = simulations < capacity;
+        let mut m = Mcts::new(pool(capacity, 8), sized_cfg).unwrap();
+        // Regrows the tree; a near tree must stay on the walk (live nodes
+        // times 16 below the capacity), a full one fills at least half.
+        let regrow = |m: &mut Mcts<Connect4, Masked>| {
+            m.pool_mut().set_root(&start).unwrap();
+            m.run(&mut Uniform).unwrap();
+            let live = u32::try_from(m.pool().live_nodes()).unwrap();
+            if near {
+                assert!(
+                    live.checked_mul(16).unwrap() < capacity,
+                    "the near tree takes the walk ({live} of {capacity})"
+                );
+            } else {
+                assert!(
+                    live >= capacity / 2,
+                    "the pool is full ({live} of {capacity})"
+                );
+            }
+        };
+        group.bench_function(format!("reroot_{tag}"), |b| {
+            b.iter_custom(|iters| {
+                let mut total = Duration::ZERO;
+                let mut visits = [0u32; 7];
+                for _ in 0..iters {
+                    regrow(&mut m);
+                    m.root_visits(&mut visits);
+                    // The most visited root action whose child is live: on a
+                    // full pool eviction may have dropped the most visited
+                    // one's child.
+                    let root = m.pool().root();
+                    let child = (0u32..)
+                        .zip(visits)
+                        .filter_map(|(a, v)| {
+                            let c = m.pool().child(root, a).unwrap()?;
+                            Some((v, core::cmp::Reverse(a), c))
+                        })
+                        .max_by_key(|&(v, a, _)| (v, a))
+                        .map(|(_, _, c)| c);
+                    assert!(child.is_some(), "some root action has a live child");
+                    let child = child.unwrap();
+                    let begun = Instant::now();
+                    let done = m.pool_mut().reroot(black_box(child));
+                    total += begun.elapsed();
+                    black_box(done).unwrap();
+                }
+                total
+            });
+        });
+        group.bench_function(format!("clear_{tag}"), |b| {
+            b.iter_custom(|iters| {
+                let mut total = Duration::ZERO;
+                for _ in 0..iters {
+                    regrow(&mut m);
+                    let begun = Instant::now();
+                    let done = m.pool_mut().clear();
+                    total += begun.elapsed();
+                    black_box(done).unwrap();
+                }
+                total
+            });
+        });
+    }
+    group.finish();
+}
+
+criterion_group!(
+    benches,
+    bench,
+    bench_arena,
+    bench_reroot_clear,
+    bench_reroot_clear_sized
+);
 criterion_main!(benches);

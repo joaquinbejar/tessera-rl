@@ -154,6 +154,62 @@ fn test_search_set_root_walk_and_scan_do_not_allocate() {
     }
 }
 
+/// `reroot` and `clear` on the walk (#884) and on the scan allocate
+/// nothing. A fresh pool retires no slot, so its used slots are its live
+/// nodes: below a sixteenth of the capacity both calls walk, above it
+/// they scan (`root_path`, `WALK_RATIO` 16).
+fn test_search_reroot_and_clear_walk_and_scan_do_not_allocate() {
+    let mut envs = EnvPool::<Connect4, Masked>::with_masks(
+        Connect4Config {},
+        PoolOptions::new(NonZeroU32::MIN, Seed::new(1)),
+    )
+    .unwrap();
+    envs.reset_all(Reseed::Keep).unwrap();
+    let root = envs.snapshot(0).unwrap();
+    // (capacity, simulations, walk): reroot's path, asserted before its
+    // window; clear's path is read from the live count reroot left, before
+    // its own window. 4096 slots and ~65 live nodes: both walk. 256 slots,
+    // full under eviction: reroot scans, clear takes either path.
+    for (capacity, simulations, walk) in [(4_096u32, 64u32, true), (256, 600, false)] {
+        let mut opts = SearchOptions::new(
+            NonZeroU32::new(capacity).unwrap(),
+            NonZeroU32::new(8).unwrap(),
+        );
+        opts.eviction = Eviction::Oldest;
+        let pool = SearchPool::new(Connect4Config {}, opts, &root, EnvPool::with_masks).unwrap();
+        let mut cfg = tessera_rl_search::PuctConfig::default();
+        cfg.simulations = simulations;
+        let mut m = tessera_rl_search::Mcts::new(pool, cfg).unwrap();
+        for _ in 0..3 {
+            m.pool_mut().set_root(&root).unwrap();
+            m.run(&mut Uniform).unwrap();
+            let live = u32::try_from(m.pool().live_nodes()).unwrap();
+            assert!(live > 1, "the tree grew");
+            assert_eq!(live.checked_mul(16).unwrap() < capacity, walk, "{capacity}");
+            let s = m.pool_mut();
+            let top = s.root();
+            let child = (0..7).find_map(|a| s.child(top, a).unwrap()).unwrap();
+            let count = allocations(|| s.reroot(child).unwrap());
+            assert_eq!(
+                count, 0,
+                "reroot at capacity {capacity} allocated {count} times"
+            );
+            // clear's path, pinned from the live count reroot left.
+            let kept = u32::try_from(s.live_nodes()).unwrap();
+            let clear_walks = kept.checked_mul(16).unwrap() < capacity;
+            if walk {
+                assert!(clear_walks, "clear after a walking reroot walks");
+            }
+            let count = allocations(|| s.clear().unwrap());
+            assert_eq!(
+                count, 0,
+                "clear at capacity {capacity} (walk {clear_walks}) allocated {count} times"
+            );
+            assert_eq!(s.live_nodes(), 1);
+        }
+    }
+}
+
 /// The Gumbel root (draws, top-k, halving, completed Q, `pi'`, the root
 /// re-evaluation after a reroot) allocates nothing per call.
 #[expect(clippy::many_single_char_names, reason = "as the tests above")]
@@ -304,7 +360,7 @@ fn test_search_mcts_returns_mode_does_not_allocate() {
 }
 
 /// The scenarios this binary runs.
-const SCENARIOS: usize = 7;
+const SCENARIOS: usize = 8;
 
 #[test]
 fn test_search_alloc_scenarios_do_not_allocate() {
@@ -326,6 +382,10 @@ fn test_search_alloc_scenarios_do_not_allocate() {
             (
                 "test_search_set_root_walk_and_scan_do_not_allocate",
                 test_search_set_root_walk_and_scan_do_not_allocate,
+            ),
+            (
+                "test_search_reroot_and_clear_walk_and_scan_do_not_allocate",
+                test_search_reroot_and_clear_walk_and_scan_do_not_allocate,
             ),
             (
                 "test_search_mcts_gumbel_run_with_reroot_does_not_allocate",
