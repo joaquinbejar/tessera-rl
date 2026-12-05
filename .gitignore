@@ -5,6 +5,8 @@
 **/*.rs.bk
 # The out-of-tree host example is its own Cargo workspace.
 /examples/host_orderbook/target/
+# The burn integration is its own Cargo workspace too.
+/integrations/burn/target/
 
 # cargo-fuzz local outputs (also in fuzz/.gitignore; repeated here so they
 # stay ignored when a branch without fuzz/ is checked out)
