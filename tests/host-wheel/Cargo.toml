@@ -34,3 +34,8 @@ unsafe_code = "forbid"
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
+
+# This crate does not inherit the workspace lints, so it repeats the
+# workspace's cargo lint (#886).
+[lints.cargo]
+unused_dependencies = "deny"
