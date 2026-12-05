@@ -28,6 +28,11 @@ tessera-rl-core = { path = "../../crates/tessera-rl-core" }
 tessera-rl-num = { path = "../../crates/tessera-rl-num" }
 thiserror = "2"
 
+[workspace.lints.cargo]
+# An unused dependency fails the build, as in the root workspace (#886): this
+# workspace is excluded from the root one, so the root table does not reach it.
+unused_dependencies = "deny"
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "deny"
