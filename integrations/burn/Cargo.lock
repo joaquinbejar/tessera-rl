@@ -4518,7 +4518,6 @@ name = "ppo-cartpole"
 version = "0.0.0"
 dependencies = [
  "burn",
- "tessera-rl-burn",
  "tessera-rl-classic",
  "tessera-rl-engine",
  "tessera-rl-num",
