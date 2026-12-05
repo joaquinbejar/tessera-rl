@@ -75,6 +75,9 @@ jobs:
     env:
       # No test loads ONNX Runtime with telemetry enabled (ADR-0057).
       ORT_DISABLE_TELEMETRY: "1"
+      # The image of the ONNX container (scripts/onnx_test.sh), by digest:
+      # the gungraun job's container image.
+      ONNX_TEST_IMAGE: rust:1.100.1@sha256:a3bc561ec852be20425a44271bb91b77669b42e6a46e6798b3e1d4d7f4666674
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -116,15 +119,25 @@ jobs:
       # is fetched by its sha256 into RUNNER_TEMP with the standard library
       # only; nothing is installed. Where it may load is set per leg by
       # matrix.onnx_native (scripts/onnx_test.sh): xaskar `forbid`, only in
-      # an ephemeral no-network container with the pinned image already
-      # present, else exit 1; m4-linux-arm64 `if-no-docker`, that container
-      # if Docker is present (image absent: exit 1), natively only when there
-      # is no docker binary; m4 `always`, natively. Natively means telemetry
-      # off and a scratch HOME.
+      # an ephemeral no-network container of the pinned image, which the step
+      # before pulls by digest if it is absent (unused images are pruned on
+      # that host by other projects' deploys, #888; the script itself checks
+      # the image and never pulls); m4-linux-arm64 `if-no-docker`, that
+      # container if Docker is present (image absent: exit 1, no pull there),
+      # natively only when there is no docker binary; m4 `always`, natively.
+      # Natively means telemetry off and a scratch HOME.
       - run: python3 scripts/fetch_onnxruntime.py "$RUNNER_TEMP/onnxruntime" > "$RUNNER_TEMP/onnxruntime.path"
+      - if: matrix.onnx_native == 'forbid'
+        timeout-minutes: 10
+        run: |
+          if docker image inspect "$ONNX_TEST_IMAGE" >/dev/null 2>&1; then
+            echo "onnx-image: $ONNX_TEST_IMAGE present, no pull"
+          else
+            echo "onnx-image: $ONNX_TEST_IMAGE absent, pulling it by digest"
+            docker pull "$ONNX_TEST_IMAGE"
+          fi
       - run: scripts/onnx_test.sh "$(cat "$RUNNER_TEMP/onnxruntime.path")" "$ONNX_TEST_IMAGE"
         env:
-          ONNX_TEST_IMAGE: rust:1.100.1@sha256:a3bc561ec852be20425a44271bb91b77669b42e6a46e6798b3e1d4d7f4666674
           ONNX_TEST_NATIVE: ${{ matrix.onnx_native }}
 
   # The Python suite on Windows (#358): GitHub-hosted windows-2025, the exact
@@ -513,6 +526,9 @@ jobs:
     env:
       # No test loads ONNX Runtime with telemetry enabled (ADR-0057).
       ORT_DISABLE_TELEMETRY: "1"
+      # The image of the ONNX container (scripts/py_onnx_test.sh), by digest:
+      # the gungraun job's container image.
+      ONNX_TEST_IMAGE: rust:1.100.1@sha256:a3bc561ec852be20425a44271bb91b77669b42e6a46e6798b3e1d4d7f4666674
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -532,9 +548,17 @@ jobs:
       - run: python3 scripts/fetch_onnxruntime.py "$RUNNER_TEMP/onnxruntime" > "$RUNNER_TEMP/onnxruntime.path"
       # The extension with the onnx feature, without the [onnx] extra.
       - run: MATURIN_PEP517_ARGS="--features onnx" uv sync --locked --python 3.11 --group test --reinstall-package tessera-rl
+      # The pinned image, pulled by digest if it is absent (#888); the script
+      # checks it and never pulls.
+      - timeout-minutes: 10
+        run: |
+          if docker image inspect "$ONNX_TEST_IMAGE" >/dev/null 2>&1; then
+            echo "onnx-image: $ONNX_TEST_IMAGE present, no pull"
+          else
+            echo "onnx-image: $ONNX_TEST_IMAGE absent, pulling it by digest"
+            docker pull "$ONNX_TEST_IMAGE"
+          fi
       - run: scripts/py_onnx_test.sh "$(cat "$RUNNER_TEMP/onnxruntime.path")" "$ONNX_TEST_IMAGE"
-        env:
-          ONNX_TEST_IMAGE: rust:1.100.1@sha256:a3bc561ec852be20425a44271bb91b77669b42e6a46e6798b3e1d4d7f4666674
       # The next job on this host gets the default build back.
       - if: always()
         run: uv sync --locked --python 3.11 --group test --reinstall-package tessera-rl

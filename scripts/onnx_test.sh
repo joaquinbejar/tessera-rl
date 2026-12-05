@@ -10,8 +10,9 @@
 # ONNX_TEST_NATIVE says where the library may be loaded; the caller (the CI
 # matrix leg) chooses it, following the owner's decision of 2026-11-12:
 # - forbid (the default when unset): only in the container. Linux with
-#   Docker and <image> already present (checked, never pulled); otherwise
-#   exit 1 naming what is missing.
+#   Docker and <image> present; otherwise exit 1 naming what is missing. This
+#   script checks the image and never pulls it: in CI the workflow step
+#   before it pulls the pinned image by digest if it is absent (#888).
 # - if-no-docker: the container when Docker is present; natively only when
 #   there is no docker binary at all. Docker present but <image> absent is
 #   exit 1 (no pull, no native fallback).
@@ -59,8 +60,9 @@ elif ! command -v docker >/dev/null 2>&1; then
   refuse "no docker binary"
 elif [ -z "$image" ]; then
   refuse "no image given"
-elif ! docker image inspect "$image" >/dev/null 2>&1; then
-  refuse "image $image not present (it is never pulled)"
+elif ! err=$(docker image inspect "$image" 2>&1 >/dev/null); then
+  # docker's own error: a missing image and a daemon failure read apart (#888).
+  refuse "image $image not usable (this script never pulls): docker image inspect: ${err:-no output}"
 fi
 
 echo "onnx-test: mode $mode, container $image"
