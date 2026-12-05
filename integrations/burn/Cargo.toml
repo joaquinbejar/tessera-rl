@@ -21,7 +21,6 @@ publish = false
 # The pure-Rust CPU backend `flex` (0.22 deprecates `ndarray` for it),
 # autodiff and the optimizers; no default features.
 burn = { version = "=0.22.1", default-features = false, features = ["std", "flex", "autodiff", "optim"] }
-tessera-rl-burn = { path = "tessera-rl-burn" }
 tessera-rl-engine = { path = "../../crates/tessera-rl-engine" }
 tessera-rl-classic = { path = "../../crates/tessera-rl-classic" }
 tessera-rl-core = { path = "../../crates/tessera-rl-core" }
@@ -31,7 +30,9 @@ thiserror = "2"
 [workspace.lints.cargo]
 # An unused dependency fails the build, as in the root workspace (#886): this
 # workspace is excluded from the root one, so the root table does not reach it.
+# The same for an entry of [workspace.dependencies] that no member uses.
 unused_dependencies = "deny"
+unused_workspace_dependencies = "deny"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

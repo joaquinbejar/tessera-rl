@@ -43,6 +43,7 @@ def test_burn_workspace_denies_unused_dependencies():
     m = re.search(r"^\[workspace\.lints\.cargo\]\n(.*?)(?=^\[|\Z)", WORKSPACE, re.M | re.S)
     assert m, WORKSPACE
     assert re.search(r'^unused_dependencies = "deny"$', m.group(1), re.M), m.group(1)
+    assert re.search(r'^unused_workspace_dependencies = "deny"$', m.group(1), re.M), m.group(1)
     for crate in ("tessera-rl-burn", "ppo-cartpole"):
         manifest = (BURN / crate / "Cargo.toml").read_text()
         assert re.search(r"^\[lints\]\nworkspace = true$", manifest, re.M), crate
