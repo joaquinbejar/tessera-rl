@@ -121,8 +121,8 @@ jobs:
       # matrix.onnx_native (scripts/onnx_test.sh): xaskar `forbid`, only in
       # an ephemeral no-network container of the pinned image, which the step
       # before pulls by digest if it is absent (unused images are pruned on
-      # that host by other projects' deploys, #888; the script itself checks
-      # the image and never pulls); m4-linux-arm64 `if-no-docker`, that
+      # that host from time to time, outside this repository's workflows,
+      # #888; the script itself checks the image and never pulls); m4-linux-arm64 `if-no-docker`, that
       # container if Docker is present (image absent: exit 1, no pull there),
       # natively only when there is no docker binary; m4 `always`, natively.
       # Natively means telemetry off and a scratch HOME.
