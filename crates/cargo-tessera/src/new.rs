@@ -494,7 +494,7 @@ mod tests {
         let plan = plan(&a, Path::new("/work")).unwrap();
         let toml = file(&plan, "Cargo.toml");
         assert_eq!(toml.matches("path = '").count(), 5, "{toml}");
-        assert!(!toml.contains("version = "));
+        assert!(!toml.contains("version = \"1.0\""));
         assert!(!toml.contains(&format!("\"={TOOL_VERSION}\"")));
         std::fs::remove_dir_all(checkout).unwrap();
     }

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 
-doc-valid-idents = ["CartPole", "PettingZoo", "PufferLib", "..", "EnvPool"]
+doc-valid-idents = ["CartPole", "PettingZoo", "PufferLib", "..", "EnvPool", "MountainCar", "GridLanes", "GridKeyDoor", "PaddleDuel", "BrickWall", "AoS", "SoA", "PyPI", "TrueSkill", "CPython"]
 
 # Test code may unwrap, expect, panic and index directly.
 allow-unwrap-in-tests = true
