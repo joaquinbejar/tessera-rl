@@ -836,12 +836,20 @@ fn test_gang_adaptive_worker_spins_through_a_learned_gap() {
     assert!(spun.is_ok(), "{spun:?}");
     // Adaptive, cap 0.2 ms: the cap ends the spinning before the probe.
     assert!(parks_in_some_trial(Some(200_000), gap, probe, PARK_TRIALS));
-    // Adaptive, cap 50 ms, but back-to-back jobs taught a tiny EWMA: the
-    // budget (2 x EWMA) ends the spinning long before the probe.
+    // Adaptive, cap 50 ms, but back-to-back jobs taught a small EWMA: the
+    // budget (2 x EWMA) ends the spinning before the probe, long before the
+    // cap. The probe is 20 ms, not 1 ms (#902): with the gap at zero each
+    // taught wait includes any preemption of the main thread, so on
+    // saturated CPUs the EWMA can reach a few ms and a 1 ms probe misses the
+    // park. 20 ms is under half the cap, so a budget the EWMA does not end
+    // (the cap, 50 ms) still spins through the probe and fails. What this
+    // gives up: a budget above 2 x EWMA but under about 20 ms (a floor of
+    // 10 ms, say) now passes this check.
+    let zero_gap_probe = std::time::Duration::from_millis(20);
     assert!(parks_in_some_trial(
         Some(50_000_000),
         std::time::Duration::ZERO,
-        probe,
+        zero_gap_probe,
         PARK_TRIALS
     ));
 }
