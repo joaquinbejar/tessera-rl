@@ -155,6 +155,10 @@ unwrap_used = "deny"
 # warning before went unnoticed (#883). RUSTFLAGS=-D warnings does not reach
 # cargo's lints. [dev-dependencies] are never checked (the cargo book).
 unused_dependencies = "deny"
+# An entry of [workspace.dependencies] that no member uses fails the build
+# too (#896). Cargo reads it when it loads the workspace, so this table covers
+# every member, tests/host-wheel included.
+unused_workspace_dependencies = "deny"
 
 # Release wheels (docs/reviews/pgo-wheels-design.md). `release` itself, which
 # the tests and the wall-clock benches use, does not change.
