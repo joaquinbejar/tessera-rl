@@ -15,6 +15,8 @@ mod common;
 
 use core::num::{NonZeroU32, NonZeroUsize};
 use core::time::Duration;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::{CountConfig, Counter};
 use tessera_rl_engine::{
@@ -40,6 +42,82 @@ const WATCHDOG: Duration = Duration::from_secs(if cfg!(miri) { 1_200 } else { 30
 /// the host's 18 cores), the contention a shared runner shows. 600 s is about
 /// twice the worst measured time; it still fails a hang by name.
 const POLL_WATCHDOG: Duration = Duration::from_secs(if cfg!(miri) { 1_200 } else { 600 });
+/// The watchdog of `test_async_matches_sync_per_instance_for_1_2_7_and_64_workers`
+/// (issue #904). Not measured for this test; borrowed from #280's measurement
+/// of the poll test ([`POLL_WATCHDOG`]). On the Apple M4 runner the test ends
+/// 1.1 to 2.6 s after its binary starts when unloaded, and once took over
+/// 30 s, the old limit; if it slows under contention as the poll test did
+/// (about 100-fold), it needs a few minutes. The cost: a true hang now holds
+/// the job up to 10 minutes before it fails by name, with its last recorded
+/// [`Progress`].
+const MATCH_WATCHDOG: Duration = Duration::from_secs(if cfg!(miri) { 1_200 } else { 600 });
+
+/// Where a watchdog-guarded test body got to (issue #904), printed when the
+/// watchdog fires. Plain atomics with relaxed stores: a diagnostic snapshot,
+/// whose fields may lag one another by one update. No lock, no allocation.
+#[derive(Default)]
+struct Progress {
+    /// 0 not started, 1 `NextStep`, 2 `SameStep`.
+    mode: AtomicUsize,
+    /// Worker count of the current run; 0 while the Sync reference is built.
+    workers: AtomicUsize,
+    /// An index into [`PHASES`].
+    phase: AtomicUsize,
+    /// Instances that finished every step in the current run.
+    done: AtomicUsize,
+    /// Batches received in the current run.
+    received: AtomicUsize,
+}
+
+const PHASES: [&str; 6] = [
+    "reference",
+    "reset",
+    "stepping",
+    "draining",
+    "comparing",
+    "finished",
+];
+
+impl Progress {
+    /// Starts phase `phase` of the run of `workers` workers in `mode`.
+    fn set(&self, mode: AutoReset, workers: usize, phase: usize) {
+        let m = if matches!(mode, AutoReset::NextStep) {
+            1
+        } else {
+            2
+        };
+        self.mode.store(m, Ordering::Relaxed);
+        self.workers.store(workers, Ordering::Relaxed);
+        self.phase.store(phase, Ordering::Relaxed);
+    }
+
+    /// A new run: no instance done, no batch received.
+    fn clear_counts(&self) {
+        self.done.store(0, Ordering::Relaxed);
+        self.received.store(0, Ordering::Relaxed);
+    }
+}
+
+impl core::fmt::Display for Progress {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let mode = match self.mode.load(Ordering::Relaxed) {
+            1 => "NextStep",
+            2 => "SameStep",
+            _ => "not started",
+        };
+        let phase = PHASES
+            .get(self.phase.load(Ordering::Relaxed))
+            .copied()
+            .unwrap_or("unknown");
+        write!(
+            f,
+            "mode {mode}, {} workers, {phase}, {} of {N} instances done, {} batches received",
+            self.workers.load(Ordering::Relaxed),
+            self.done.load(Ordering::Relaxed),
+            self.received.load(Ordering::Relaxed),
+        )
+    }
+}
 
 /// Runs `f` on its own thread and fails, naming `what`, if it has not
 /// finished within [`WATCHDOG`]: a broken ring or claim then fails the test
@@ -49,8 +127,33 @@ fn within(what: &str, f: impl FnOnce() + Send + 'static) {
 }
 
 /// [`within`] with its own limit, for a test whose work is long by design.
-#[expect(clippy::panic, reason = "the watchdog fails the test by name")]
 fn within_for(what: &str, limit: Duration, f: impl FnOnce() + Send + 'static) {
+    watch(what, limit, None, f);
+}
+
+/// [`within_for`] whose body records its [`Progress`]; a timeout prints it.
+fn within_progress(what: &str, limit: Duration, f: impl FnOnce(&Progress) + Send + 'static) {
+    within_progress_with(Arc::default(), what, limit, f);
+}
+
+/// [`within_progress`] with a record the caller made (and may have filled).
+fn within_progress_with(
+    progress: Arc<Progress>,
+    what: &str,
+    limit: Duration,
+    f: impl FnOnce(&Progress) + Send + 'static,
+) {
+    let mine = Arc::clone(&progress);
+    watch(what, limit, Some(progress), move || f(&mine));
+}
+
+#[expect(clippy::panic, reason = "the watchdog fails the test by name")]
+fn watch(
+    what: &str,
+    limit: Duration,
+    progress: Option<Arc<Progress>>,
+    f: impl FnOnce() + Send + 'static,
+) {
     let (done, finished) = std::sync::mpsc::channel();
     let body = std::thread::spawn(move || {
         f();
@@ -58,9 +161,13 @@ fn within_for(what: &str, limit: Duration, f: impl FnOnce() + Send + 'static) {
     });
     match finished.recv_timeout(limit) {
         Ok(()) => body.join().unwrap(),
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-            panic!("{what}: did not finish within {limit:?}")
-        }
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => match progress {
+            Some(p) => panic!(
+                "{what}: did not finish within {limit:?}; \
+                 last recorded progress (may lag by one update): {p}"
+            ),
+            None => panic!("{what}: did not finish within {limit:?}"),
+        },
         Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
             if let Err(payload) = body.join() {
                 std::panic::resume_unwind(payload);
@@ -259,89 +366,109 @@ impl Lcg {
 
 #[test]
 fn test_async_matches_sync_per_instance_for_1_2_7_and_64_workers() {
-    within("matches sync per instance for 1 2 7 and 64 workers", || {
-        for mode in [AutoReset::NextStep, AutoReset::SameStep] {
-            // The Sync reference: frames[t][i] after t steps.
-            let mut reference = sync_pool(mode);
-            reference.reset_all(Reseed::Keep).unwrap();
-            let mut frames: Vec<Vec<Vec<u64>>> =
-                vec![(0..N).map(|i| pool_frame(&reference, i)).collect()];
-            for t in 0..STEPS {
-                let a = all_actions(t);
-                reference
-                    .step(ActionInput {
-                        discrete: &a,
-                        continuous: &[],
-                    })
-                    .unwrap();
-                frames.push((0..N).map(|i| pool_frame(&reference, i)).collect());
-            }
-            let hashes: Vec<u64> = (0..N)
-                .map(|i| reference.state_hash(i).unwrap().get())
-                .collect();
-            // Under Miri, one small-worker run keeps the job short.
-            let counts: &[usize] = if cfg!(miri) { &[2] } else { &[1, 2, 7, 64] };
-            for &workers in counts {
-                // Batches of one, so every id comes back as soon as it is done
-                // and the run never waits on a batch it cannot fill.
-                let mut p = asy_with(mode, workers, 1, cfg());
-                let first = p.reset_all(Reseed::Keep).unwrap();
-                for id in 0..N {
-                    assert_eq!(
-                        token_frame(&first, id),
-                        frames[0][usize::try_from(id).unwrap()]
-                    );
+    within_progress(
+        "matches sync per instance for 1 2 7 and 64 workers",
+        MATCH_WATCHDOG,
+        |progress| {
+            for mode in [AutoReset::NextStep, AutoReset::SameStep] {
+                progress.set(mode, 0, 0);
+                // The Sync reference: frames[t][i] after t steps.
+                let mut reference = sync_pool(mode);
+                reference.reset_all(Reseed::Keep).unwrap();
+                let mut frames: Vec<Vec<Vec<u64>>> =
+                    vec![(0..N).map(|i| pool_frame(&reference, i)).collect()];
+                for t in 0..STEPS {
+                    let a = all_actions(t);
+                    reference
+                        .step(ActionInput {
+                            discrete: &a,
+                            continuous: &[],
+                        })
+                        .unwrap();
+                    frames.push((0..N).map(|i| pool_frame(&reference, i)).collect());
                 }
-                drop(first);
-                let n = usize::try_from(N).unwrap();
-                let mut step = vec![0_usize; n];
-                let mut idle: Vec<u32> = (0..N).collect();
-                let mut rng = Lcg(u64::try_from(workers).unwrap() * 31 + 7);
-                let mut done = 0;
-                while done < n {
-                    // Send a random subset of the idle ids, in a random order.
-                    let mut subset = Vec::new();
-                    let take = 1 + usize::try_from(rng.next()).unwrap() % idle.len().max(1);
-                    for _ in 0..take.min(idle.len()) {
-                        let k = usize::try_from(rng.next()).unwrap() % idle.len();
-                        subset.push(idle.swap_remove(k));
-                    }
-                    if !subset.is_empty() {
-                        let a = rows_for(&subset, &step);
-                        send(&mut p, &subset, &a);
-                    }
-                    let Some(t) = p.try_recv().unwrap() else {
-                        if idle.is_empty() || subset.is_empty() {
-                            // Everything is out: block for a batch.
-                            let t = p.recv().unwrap();
-                            check(&t, &mut step, &frames, &mut idle, &mut done, workers, mode);
-                        }
-                        continue;
-                    };
-                    check(&t, &mut step, &frames, &mut idle, &mut done, workers, mode);
-                }
-                // Drain what is still out, then compare the final states.
-                while p.recv().is_ok() {}
-                let pool = p.into_pool().map_err(|_| ()).unwrap();
-                let got: Vec<u64> = (0..N).map(|i| pool.state_hash(i).unwrap().get()).collect();
-                let want: Vec<u64> = (0..N)
-                    .map(|i| {
-                        if step[usize::try_from(i).unwrap()] == STEPS {
-                            hashes[usize::try_from(i).unwrap()]
-                        } else {
-                            got[usize::try_from(i).unwrap()]
-                        }
-                    })
+                let hashes: Vec<u64> = (0..N)
+                    .map(|i| reference.state_hash(i).unwrap().get())
                     .collect();
-                assert_eq!(got, want, "{workers}, {mode:?}");
-                assert_eq!(pool.workers(), workers);
+                // Under Miri, one small-worker run keeps the job short.
+                let counts: &[usize] = if cfg!(miri) { &[2] } else { &[1, 2, 7, 64] };
+                for &workers in counts {
+                    // Batches of one, so every id comes back as soon as it is done
+                    // and the run never waits on a batch it cannot fill.
+                    progress.clear_counts();
+                    progress.set(mode, workers, 1);
+                    let mut p = asy_with(mode, workers, 1, cfg());
+                    let first = p.reset_all(Reseed::Keep).unwrap();
+                    for id in 0..N {
+                        assert_eq!(
+                            token_frame(&first, id),
+                            frames[0][usize::try_from(id).unwrap()]
+                        );
+                    }
+                    drop(first);
+                    let n = usize::try_from(N).unwrap();
+                    let mut step = vec![0_usize; n];
+                    let mut idle: Vec<u32> = (0..N).collect();
+                    let mut rng = Lcg(u64::try_from(workers).unwrap() * 31 + 7);
+                    let mut done = 0;
+                    progress.set(mode, workers, 2);
+                    while done < n {
+                        // Send a random subset of the idle ids, in a random order.
+                        let mut subset = Vec::new();
+                        let take = 1 + usize::try_from(rng.next()).unwrap() % idle.len().max(1);
+                        for _ in 0..take.min(idle.len()) {
+                            let k = usize::try_from(rng.next()).unwrap() % idle.len();
+                            subset.push(idle.swap_remove(k));
+                        }
+                        if !subset.is_empty() {
+                            let a = rows_for(&subset, &step);
+                            send(&mut p, &subset, &a);
+                        }
+                        let Some(t) = p.try_recv().unwrap() else {
+                            if idle.is_empty() || subset.is_empty() {
+                                // Everything is out: block for a batch.
+                                let t = p.recv().unwrap();
+                                check(
+                                    &t, &mut step, &frames, &mut idle, &mut done, workers, mode,
+                                    progress,
+                                );
+                            }
+                            continue;
+                        };
+                        check(
+                            &t, &mut step, &frames, &mut idle, &mut done, workers, mode, progress,
+                        );
+                    }
+                    // Drain what is still out, then compare the final states.
+                    progress.set(mode, workers, 3);
+                    while p.recv().is_ok() {}
+                    progress.set(mode, workers, 4);
+                    let pool = p.into_pool().map_err(|_| ()).unwrap();
+                    let got: Vec<u64> = (0..N).map(|i| pool.state_hash(i).unwrap().get()).collect();
+                    let want: Vec<u64> = (0..N)
+                        .map(|i| {
+                            if step[usize::try_from(i).unwrap()] == STEPS {
+                                hashes[usize::try_from(i).unwrap()]
+                            } else {
+                                got[usize::try_from(i).unwrap()]
+                            }
+                        })
+                        .collect();
+                    assert_eq!(got, want, "{workers}, {mode:?}");
+                    assert_eq!(pool.workers(), workers);
+                    progress.set(mode, workers, 5);
+                }
             }
-        }
-    });
+        },
+    );
 }
 
 /// Checks a received batch against the Sync frames and returns its ids
 /// to the idle set (or retires them after the last step).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the identity test's loop state, passed as it is"
+)]
 fn check(
     t: &Token,
     step: &mut [usize],
@@ -350,7 +477,9 @@ fn check(
     done: &mut usize,
     workers: usize,
     mode: AutoReset,
+    progress: &Progress,
 ) {
+    progress.received.fetch_add(1, Ordering::Relaxed);
     assert_eq!(t.len(), 1);
     for id in t.ids() {
         let i = usize::try_from(id).unwrap();
@@ -367,6 +496,37 @@ fn check(
             idle.push(id);
         }
     }
+    progress.done.store(*done, Ordering::Relaxed);
+}
+
+/// The watchdog's message carries the record the body left (issue #904). The
+/// record is filled before the clock starts, so the text does not depend on
+/// scheduling; the body then waits on a channel this test holds, which closes
+/// when the test unwinds, so the body thread ends.
+#[test]
+#[cfg_attr(
+    miri,
+    ignore = "times out by design on a 50 ms limit; the interpreter's timing makes it meaningless"
+)]
+#[should_panic(
+    expected = "watchdog helper: did not finish within 50ms; last recorded progress (may lag by one update): \
+                mode SameStep, 7 workers, stepping, 3 of 100 instances done, 5 batches received"
+)]
+fn test_within_progress_timeout_prints_the_last_recorded_progress() {
+    let progress = Arc::new(Progress::default());
+    progress.set(AutoReset::SameStep, 7, 2);
+    progress.done.store(3, Ordering::Relaxed);
+    progress.received.store(5, Ordering::Relaxed);
+    let (hold, release) = std::sync::mpsc::channel::<()>();
+    within_progress_with(
+        progress,
+        "watchdog helper",
+        Duration::from_millis(50),
+        move |_| {
+            let _ = release.recv();
+        },
+    );
+    drop(hold);
 }
 
 #[test]
