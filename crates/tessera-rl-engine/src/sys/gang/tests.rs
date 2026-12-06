@@ -735,43 +735,91 @@ fn parks_in_some_trial(
     (0..trials).any(|_| trial(adaptive_cap_ns, gap, probe).0)
 }
 
+/// One attempt of the adaptive-wait spin check (#471, #880, #900).
+#[cfg(all(not(loom), not(miri)))]
+#[derive(Debug)]
+enum Probe {
+    /// A counted trial (it took less than the gap) whose worker was still
+    /// spinning after the probe: the check passes.
+    Spun,
+    /// A counted trial whose worker had parked: the check fails. Every
+    /// trial's time so far.
+    Parked(Vec<std::time::Duration>),
+    /// Every trial took at least the gap and was skipped. Every trial's time.
+    AllSkipped(Vec<std::time::Duration>),
+}
+
 /// Whether the worker is still spinning after the probe, in the first of
 /// `trials` fresh trials that took less than `gap` from before the last run
-/// (so the worker waited less than `gap`, inside its learned budget); an
-/// error if that worker had parked, or if no trial was that short, so a
-/// loaded host cannot pass the check vacuously (#471). A longer trial can
-/// outlast the learned budget, and the worker then parks by design: it is
-/// skipped. Skips can add up under heavy load, and a worker descheduled
-/// between its decrement and its wait clock still learns a short gap
-/// (#880). The error names the way it failed and every trial's time.
+/// (so the worker waited less than `gap`, inside its learned budget):
+/// [`Probe::Parked`] if that worker had parked, and [`Probe::AllSkipped`]
+/// if no trial was that short, so a loaded host cannot pass the check
+/// vacuously (#471). A longer trial can outlast the learned budget, and the
+/// worker then parks by design: it is skipped. Skips can add up under heavy
+/// load, and a worker descheduled between its decrement and its wait clock
+/// still learns a short gap (#880).
 #[cfg(all(not(loom), not(miri)))]
 fn spins_through_some_probe(
     adaptive_cap_ns: Option<u64>,
     gap: std::time::Duration,
     probe: std::time::Duration,
     trials: usize,
-) -> Result<(), String> {
+) -> Probe {
     let mut took_all = Vec::with_capacity(trials);
     for _ in 0..trials {
         let (parked, took) = trial(adaptive_cap_ns, gap, probe);
         took_all.push(took);
         if took < gap {
-            if parked {
+            return if parked {
+                Probe::Parked(took_all)
+            } else {
+                Probe::Spun
+            };
+        }
+    }
+    Probe::AllSkipped(took_all)
+}
+
+/// Runs `attempt` up to `attempts` times, again only while every trial of
+/// it was skipped (#900): [`Probe::Spun`] passes and [`Probe::Parked`]
+/// fails at once, in any attempt, so a retry never hides a counted trial
+/// whose worker parked. After `attempts` attempts with every trial skipped
+/// it still fails, so a loaded host cannot pass vacuously (#471). The error
+/// names the way it failed and every trial's time of every attempt; `gap`
+/// and `trials` are for the message only.
+#[cfg(all(not(loom), not(miri)))]
+fn retry_all_skipped(
+    attempts: usize,
+    trials: usize,
+    gap: std::time::Duration,
+    mut attempt: impl FnMut() -> Probe,
+) -> Result<(), String> {
+    let mut skipped = Vec::with_capacity(attempts);
+    for k in 1..=attempts {
+        match attempt() {
+            Probe::Spun => return Ok(()),
+            Probe::Parked(took) => {
                 return Err(format!(
-                    "a counted trial's worker had parked; trials took {took_all:?}"
+                    "a counted trial's worker had parked in attempt {k}; trials took {took:?}"
                 ));
             }
-            return Ok(());
+            Probe::AllSkipped(took) => skipped.push(took),
         }
     }
     Err(format!(
-        "all {trials} trials took at least {gap:?} and were skipped; trials took {took_all:?}"
+        "all {trials} trials of each of {attempts} attempts took at least {gap:?} and were \
+         skipped; trials took {skipped:?}"
     ))
 }
 
 /// Trials for each expectation of the adaptive-wait test (#471).
 #[cfg(all(not(loom), not(miri)))]
 const PARK_TRIALS: usize = 8;
+
+/// Attempts of the spin check, each of `PARK_TRIALS` trials, while every
+/// trial is skipped (#900).
+#[cfg(all(not(loom), not(miri)))]
+const PROBE_ATTEMPTS: usize = 3;
 
 #[cfg(all(not(loom), not(miri)))]
 #[test]
@@ -782,7 +830,9 @@ fn test_gang_adaptive_worker_spins_through_a_learned_gap() {
     assert!(parks_in_some_trial(None, gap, probe, PARK_TRIALS));
     // Adaptive, cap 50 ms: the learned budget (about 2 x 2 ms) covers the
     // probe.
-    let spun = spins_through_some_probe(Some(50_000_000), gap, probe, PARK_TRIALS);
+    let spun = retry_all_skipped(PROBE_ATTEMPTS, PARK_TRIALS, gap, || {
+        spins_through_some_probe(Some(50_000_000), gap, probe, PARK_TRIALS)
+    });
     assert!(spun.is_ok(), "{spun:?}");
     // Adaptive, cap 0.2 ms: the cap ends the spinning before the probe.
     assert!(parks_in_some_trial(Some(200_000), gap, probe, PARK_TRIALS));
@@ -794,6 +844,100 @@ fn test_gang_adaptive_worker_spins_through_a_learned_gap() {
         probe,
         PARK_TRIALS
     ));
+}
+
+/// A scripted attempt for the wrapper's tests: the outcomes in order, then
+/// [`Probe::Spun`]; `calls` counts the attempts made.
+#[cfg(all(not(loom), not(miri)))]
+fn scripted(outcomes: Vec<Probe>, calls: &mut usize) -> impl FnMut() -> Probe + '_ {
+    let mut outcomes = outcomes.into_iter();
+    move || {
+        *calls += 1;
+        outcomes.next().unwrap_or(Probe::Spun)
+    }
+}
+
+#[cfg(all(not(loom), not(miri)))]
+fn ms(n: u64) -> std::time::Duration {
+    std::time::Duration::from_millis(n)
+}
+
+#[cfg(all(not(loom), not(miri)))]
+#[test]
+fn test_gang_probe_retry_passes_on_a_later_spun_attempt() {
+    let mut calls = 0;
+    let got = retry_all_skipped(
+        3,
+        1,
+        ms(2),
+        scripted(
+            vec![Probe::AllSkipped(vec![ms(3)]), Probe::Spun],
+            &mut calls,
+        ),
+    );
+    assert_eq!(got, Ok(()));
+    assert_eq!(calls, 2);
+}
+
+#[cfg(all(not(loom), not(miri)))]
+#[test]
+fn test_gang_probe_retry_fails_at_once_on_a_parked_trial() {
+    let mut calls = 0;
+    let got = retry_all_skipped(
+        3,
+        1,
+        ms(2),
+        scripted(
+            vec![
+                Probe::AllSkipped(vec![ms(3)]),
+                Probe::Parked(vec![ms(1)]),
+                Probe::Spun,
+            ],
+            &mut calls,
+        ),
+    );
+    let err = got.unwrap_err();
+    assert!(err.contains("parked in attempt 2"), "{err}");
+    assert_eq!(calls, 2);
+}
+
+#[cfg(all(not(loom), not(miri)))]
+#[test]
+fn test_gang_probe_retry_fails_on_a_first_parked_trial() {
+    let mut calls = 0;
+    let got = retry_all_skipped(
+        3,
+        1,
+        ms(2),
+        scripted(vec![Probe::Parked(vec![ms(1)]), Probe::Spun], &mut calls),
+    );
+    let err = got.unwrap_err();
+    assert!(err.contains("parked in attempt 1"), "{err}");
+    assert_eq!(calls, 1);
+}
+
+#[cfg(all(not(loom), not(miri)))]
+#[test]
+fn test_gang_probe_retry_fails_after_every_attempt_skipped() {
+    let mut calls = 0;
+    let got = retry_all_skipped(
+        3,
+        1,
+        ms(2),
+        scripted(
+            vec![
+                Probe::AllSkipped(vec![ms(3)]),
+                Probe::AllSkipped(vec![ms(4)]),
+                Probe::AllSkipped(vec![ms(5)]),
+                Probe::Spun,
+            ],
+            &mut calls,
+        ),
+    );
+    let err = got.unwrap_err();
+    assert!(err.contains("each of 3 attempts"), "{err}");
+    assert!(err.contains("[[3ms], [4ms], [5ms]]"), "{err}");
+    assert_eq!(calls, 3);
 }
 
 /// The owner-first Dynamic claim loop of `par_chunks` (ADR-0087), the real
