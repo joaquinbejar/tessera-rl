@@ -1,8 +1,8 @@
 # API stability
 
-Tessera is before 1.0. Any 0.x release may change the API, and the
-CHANGELOG says what changed. **Promises come with 1.0.** Until then, the
-public API is tracked, so that every change to it is visible and reviewed.
+From 1.0, Tessera keeps the promises on this page (ADR-0094) for every 1.x
+release. The public API is tracked, so that every change to it is visible
+and reviewed, and the CHANGELOG says what changed.
 
 ## What is tracked
 
@@ -56,10 +56,10 @@ shows each API change.
 
 Each release checks what changed in the API since the previous one: `git
 diff <previous tag> -- api/tessera-rl.api api/tessera-rl-py.api`. A removed or changed line is a
-candidate breaking change, and the CHANGELOG names it. Before 1.0 such
-changes may ship in any release. From 1.0, a breaking change to the stable
-surface ships only in a major release (ADR-0094 item 1), and the release
-checklist confirms it.
+candidate breaking change, and the CHANGELOG names it. From 1.0, a breaking
+change to the stable surface ships only in a major release (ADR-0094 item
+1), and the release checklist confirms it. Before 1.0, any 0.x release
+could change the API.
 
 ## Deprecation
 

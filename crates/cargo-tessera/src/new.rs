@@ -14,8 +14,8 @@ use crate::error::ToolError;
 use crate::names;
 use crate::render::{Vars, render};
 
-/// This tool's version: the exact version host scaffolds depend on, and
-/// env scaffolds before 1.0 (#386).
+/// This tool's version: exact pin before 1.0; `major.minor` caret
+/// requirement from 1.0 (#386, #860).
 pub const TOOL_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// A tool version as Cargo gives it: the full version and its major and
@@ -474,15 +474,15 @@ mod tests {
     }
 
     #[test]
-    fn test_plan_default_pins_exact_tool_version() {
+    fn test_plan_default_uses_caret_from_1_0() {
         let plan = plan(&args("grid"), Path::new("/work")).unwrap();
         assert_eq!(plan.root, Path::new("/work/grid"));
         let toml = file(&plan, "Cargo.toml");
-        let pin = format!("version = \"={TOOL_VERSION}\"");
         // core, macros, pyffi, engine and num.
-        assert_eq!(toml.matches(&pin).count(), 5, "{toml}");
+        assert_eq!(toml.matches("version = \"1.0\"").count(), 5, "{toml}");
+        assert!(!toml.contains("=\""));
         assert!(!toml.contains("path = "));
-        assert!(file(&plan, "pyproject.toml").contains(&format!("tessera-rl=={TOOL_VERSION}")));
+        assert!(file(&plan, "pyproject.toml").contains("\"tessera-rl~=1.0\""));
         assert!(file(&plan, "python/grid/__init__.py").contains("grid/Grid-v1"));
     }
 
@@ -494,6 +494,7 @@ mod tests {
         let plan = plan(&a, Path::new("/work")).unwrap();
         let toml = file(&plan, "Cargo.toml");
         assert_eq!(toml.matches("path = '").count(), 5, "{toml}");
+        assert!(!toml.contains("version = "));
         assert!(!toml.contains(&format!("\"={TOOL_VERSION}\"")));
         std::fs::remove_dir_all(checkout).unwrap();
     }
@@ -612,12 +613,12 @@ mod tests {
     }
 
     #[test]
-    fn test_plan_env_default_pins_exact_tool_version() {
+    fn test_plan_env_default_uses_caret_from_1_0() {
         let plan = plan(&env_args("grid"), Path::new("/work")).unwrap();
         let toml = file(&plan, "Cargo.toml");
-        let pin = format!("version = \"={TOOL_VERSION}\"");
         // core, macros, num and engine.
-        assert_eq!(toml.matches(&pin).count(), 4, "{toml}");
+        assert_eq!(toml.matches("version = \"1.0\"").count(), 4, "{toml}");
+        assert!(!toml.contains("=\""));
         assert!(!toml.contains("path = "));
         let checkout = fake_checkout();
         let mut a = env_args("grid");

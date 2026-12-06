@@ -5,8 +5,8 @@ import tessera_rl
 
 
 def test_module_reports_its_version():
-    assert tessera_rl.version() == "0.3.0"
-    assert tessera_rl.__version__ == "0.3.0"
+    assert tessera_rl.version() == "1.0.0"
+    assert tessera_rl.__version__ == "1.0.0"
 
 
 def test_physical_cores_returns_positive_int_capped_by_cpu_count():

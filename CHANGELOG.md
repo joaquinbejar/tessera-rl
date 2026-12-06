@@ -4,10 +4,15 @@
 
 All notable changes to this project are documented in this file. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and the project uses [Semantic Versioning](https://semver.org/). Before 1.0
-the API is not stable, and any 0.x release may break it.
+and the project uses [Semantic Versioning](https://semver.org/). From 1.0,
+breaking changes to the stable surface ship only in major releases
+(ADR-0094); unstable surfaces such as the host Rust API, `tessera-rl-pyffi`
+and experimental Python modules may change in a minor release with an entry
+here. Before 1.0, any 0.x release could break the API.
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-06
 
 ### Breaking
 
@@ -186,6 +191,8 @@ the API is not stable, and any 0.x release may break it.
 
 ### Changed
 
+- Release 1.0.0 stability commitments are active (#386): Semantic Versioning guarantees apply across the `tessera-rl` facade Rust API, the tracked Python public API, registered environment contracts (existing ids and `env_version`), versioned serialization formats (`replay-v1.bin` re-blessed at `1.0.0`), and host protocols 1 and 2; CI enforces `make facade-api` and `make py-api` as required checks. The host Rust environment API and `tessera-rl-pyffi` remain outside the 1.x stability promise.
+- The phase 3 gate (end-to-end against PufferLib on a GPU) is **met** in attempt 4 (`23baf997`, 2026-11-29) with a median per-round ratio of `1.0289` over nine rounds (#152; earlier attempts were recorded losses at `0.791`, `0.912` and `0.929`). Three disclosures apply: Tessera's case is best of three against Ocean's best of two; the winning case (`tessera-mp`) uses PufferLib's `Multiprocessing` over `make_puffer` while Tessera's own vector paths are at `0.963` and `0.966`; and 3 of 9 rounds are below `1.00`.
 - An unused dependency of a workspace member is a build error: `[workspace.lints.cargo] unused_dependencies = "deny"` in the root manifest, and the same entry in `tests/host-wheel`, which does not inherit the workspace lints. Cargo checks only the packages and targets a command selects, and never `[dev-dependencies]`. Crates outside the workspace keep cargo's default (warn). With cargo 1.96.0 (the MSRV toolchain), a build of the workspace prints one "unused manifest key `lints.cargo`" warning per manifest that carries the table, and does not fail; the same is expected of any cargo older than 1.100, and for a member depended on by path. (#886)
 - An unused entry of the root workspace's `[workspace.dependencies]` is a build error: `unused_workspace_dependencies = "deny"` in the root `[workspace.lints.cargo]` table, beside `unused_dependencies`. Cargo checks it when it loads the workspace, so the root table covers every member, `tests/host-wheel` included. The root workspace has no unused entry today. With cargo older than 1.100 the same "unused manifest key `lints.cargo`" warning as for #886 is expected. CI's msrv job (cargo 1.96.0) prints these warnings; they do not fail it. (#896)
 - Search: writing the priors of a node made in the same call adds no rollback-journal entries (#849). Results are unchanged.
@@ -286,6 +293,15 @@ the API is not stable, and any 0.x release may break it.
 - Python: the Gymnasium adapter gives single-head masked environments (Snake with `agents=1`) their mask in `info["action_mask"]` (`[N, n]` `int8`) and `info["action_masks"]`, (#477) as SPEC 11.3 says and multi-head environments already did; before, these keys were missing.
 
 Internal changes with no user-visible effect are not listed: learning protocols, calibrations and nightly gates (#432, #452, #458, #466, #480, #542, #544, #546, #550, #553, #562, #569, #571, #585, #591, #600, #607, #614, #627, #660), the nightly wall-clock gate (#433, #440), PGO evidence and bench harness (#338, #632, #638, #712, #718, #747), test and tool portability and fixtures, including the format compatibility fixtures of ADR-0094 item 4 (#393, #467, #641, #656, #714), lints (#399, #703), the public-API snapshots of the facade and of the Python package, and their checks (ADR-0094 items 2 and 7, #686, #698, #730, #732), scripts (#516, #518, #637), the docs site (#526, #535), lockfile refreshes (#577, #653, #677, #691) and bench-runner entries (#589).
+
+### Not included in 1.0.0
+
+- **Phase 2 exit gate (`P2-G1`, #154):** closed as not met and not required for 1.0.
+- **Optional GPU environment backend (ADR-0097):** closed without a GPU implementation; Python `device="cuda:N"` pinned host-to-device copy outputs remain available behind `torch` with CUDA.
+- **Environment authoring study (#639):** runs after 1.0.
+- **Excluded stability surfaces:** the Rust host API (`HostEnvironment`, `HostPool`, `HostSnapshot`, `register_host!`, `export_host_env!`), `tessera-rl-pyffi`, and experimental Python modules (`tessera_rl.eval`, `jax`, `masks`, `search`, `transforms`, `viewer`, `HostEnv`, `HostStep`) stay outside the 1.x stability promise.
+- **Wheel targets and ONNX availability:** six wheel targets ship (`manylinux_2_28` x86-64 and aarch64, `musllinux_1_2` x86-64 and aarch64, `macosx_13_0_arm64`, and `win_amd64`); there is no macOS x86-64 wheel and no source distribution (`sdist`). The ONNX evaluator is not available on Windows, and musl wheels require a user-supplied musl ONNX Runtime.
+- **Private design documents:** specification, ADRs and review notes remain outside the published repository.
 
 ## [0.3.0] - 2026-11-23
 
@@ -688,7 +704,8 @@ defects:
   no `powi`, no `std` transcendental methods; use `tessera_rl::num::math`)
   in your own crate.
 
-[Unreleased]: https://github.com/joaquinbejar/tessera-rl/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/joaquinbejar/tessera-rl/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/joaquinbejar/tessera-rl/compare/v0.3.0...v1.0.0
 [0.3.0]: https://github.com/joaquinbejar/tessera-rl/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/joaquinbejar/tessera-rl/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/joaquinbejar/tessera-rl/releases/tag/v0.1.0

@@ -96,13 +96,21 @@ git clone <repo> release && cd release && git checkout <frozen SHA>
 export CARGO_TARGET_DIR="$PWD/../release-target"
 test -w "${CARGO_HOME:-$HOME/.cargo}"   # must succeed
 cargo package --locked \
-  -p tessera-rl-num -p tessera-rl-macros -p tessera-rl-core \
-  -p tessera-rl-simd -p tessera-rl-engine -p tessera-rl-classic \
-  -p tessera-rl-games -p tessera-rl-markets -p tessera-rl-ops \
-  -p tessera-rl-rts -p tessera-rl-world -p tessera-rl-render \
-  -p tessera-rl-search -p tessera-rl-league -p tessera-rl-pyffi \
-  -p tessera-rl-onnx -p tessera-rl -p cargo-tessera
-cargo publish --dry-run --locked <the same 18 -p flags>
+  -p tessera-rl-num -p tessera-rl-macros -p tessera-rl-simd \
+  -p tessera-rl-core -p tessera-rl-engine -p tessera-rl-classic \
+  -p tessera-rl-games -p tessera-rl-ops -p tessera-rl-world \
+  -p tessera-rl-render -p tessera-rl-search -p tessera-rl-markets \
+  -p tessera-rl-rts -p tessera-rl-league -p tessera-rl-onnx \
+  -p tessera-rl -p cargo-tessera
+cargo publish --dry-run --locked <the same 17 -p flags>
+# Dry-run tessera-rl-pyffi against the local overlay using its 7-crate closure:
+cargo package --locked \
+  -p tessera-rl-num -p tessera-rl-macros -p tessera-rl-simd \
+  -p tessera-rl-core -p tessera-rl-engine -p tessera-rl-classic \
+  -p tessera-rl-pyffi --features pyo3/extension-module
+cargo publish --dry-run --locked <the same 7 -p flags and --features pyo3/extension-module>
+# Real publish: publish the 17 -p crates above first, then dry-run and publish
+# -p tessera-rl-pyffi --features pyo3/extension-module against the live index.
 ```
 
 - [ ] Manifest metadata meets the crates.io server-side limits, which
@@ -148,11 +156,11 @@ cargo publish --dry-run --locked <the same 18 -p flags>
       release by hand: `pypi.yml`'s `release-assets` job adds them, and it
       never replaces an existing asset.
 
-- [ ] After `pypi.yml` finishes: download one wheel, the sdist and one SBOM
-      from the GitHub release and run
-      `gh attestation verify <file> -R joaquinbejar/tessera-rl` on each; all
-      three pass. PyPI's page lists an attestation for every file (see
-      "Verifying a release" below).
+- [ ] After `pypi.yml` finishes: download one wheel and one SBOM from the
+      GitHub release and run
+      `gh attestation verify <file> -R joaquinbejar/tessera-rl` on each; both
+      pass. PyPI's page lists an attestation for every file (see "Verifying
+      a release" below).
 
 ### Verifying a release (signing, attestations, SBOMs; #350)
 

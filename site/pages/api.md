@@ -5,5 +5,6 @@
 - **Rust:** the crates on [docs.rs](https://docs.rs/tessera-rl), starting
   from the `tessera-rl` facade and its prelude.
 
-How the API is tracked before 1.0, and what changes between releases:
+What is stable from 1.0, how the API is tracked, and what may change
+between releases:
 [API stability](stability.md).
