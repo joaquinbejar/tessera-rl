@@ -223,7 +223,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-classic"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "tessera-rl-core",
  "tessera-rl-macros",
@@ -233,7 +233,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-core"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "inventory",
  "tessera-rl-num",
@@ -245,7 +245,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-engine"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "core_affinity",
  "inventory",
@@ -274,7 +274,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-games"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "tessera-rl-core",
  "tessera-rl-macros",
@@ -283,7 +283,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-macros"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -293,11 +293,11 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-num"
-version = "0.3.0"
+version = "1.0.0"
 
 [[package]]
 name = "tessera-rl-rts"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "tessera-rl-core",
  "tessera-rl-macros",
@@ -306,7 +306,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-simd"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "tessera-rl-num",
  "thiserror",
