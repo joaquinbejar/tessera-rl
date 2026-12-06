@@ -16,8 +16,10 @@
 # two skip, with that reason, so a real-library test that turns into a skip
 # cannot pass silently. The container sees the workspace, the environment and its Python
 # installation read-only, at their host paths, runs as the invoking uid, and
-# is capped at 2 CPUs and 4 GiB. The image must already be present: it is
-# never pulled, and a missing Docker or image is exit 1.
+# is capped at 2 CPUs and 4 GiB. The image must be present: this script
+# checks it and never pulls it (in CI the workflow step before it pulls the
+# pinned image by digest if it is absent, #888), and a missing Docker or
+# image is exit 1, with docker image inspect's own error.
 set -euo pipefail
 
 lib=${1:?usage: py_onnx_test.sh <libonnxruntime> <image>}
@@ -29,7 +31,9 @@ refuse() {
   exit 1
 }
 command -v docker >/dev/null 2>&1 || refuse "no docker binary"
-docker image inspect "$image" >/dev/null 2>&1 || refuse "image $image not present (it is never pulled)"
+if ! err=$(docker image inspect "$image" 2>&1 >/dev/null); then
+  refuse "image $image not usable (this script never pulls): docker image inspect: ${err:-no output}"
+fi
 
 venv=${UV_PROJECT_ENVIRONMENT:-$PWD/.venv}
 cfg="$venv/pyvenv.cfg"

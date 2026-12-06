@@ -3,9 +3,15 @@
 no installed tools, telemetry off, and a no-network ephemeral container on
 Linux hosts with Docker."""
 
+import os
 import re
+import shutil
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
@@ -107,8 +113,9 @@ def test_onnx_telemetry_disabled_at_job_level():
 
 
 def test_onnx_steps_have_no_expressions_in_run():
+    # The fetch, the image pull (#888) and the container test.
     steps = _onnx_steps()
-    assert len(steps) == 2
+    assert len(steps) == 3
     for step in steps:
         run = step.split("env:", 1)[0]
         assert "${{" not in run, step
@@ -260,3 +267,100 @@ def test_check_onnx_skips_reason_matches_the_test_file():
     flat = " ".join(text.split())
     assert '"needs the onnxruntime package ([onnx] extra); CI pins the library only, by sha256, "' in flat
     assert '"through scripts/fetch_onnxruntime.py"' in flat
+
+
+# The pinned image is pulled by the workflow, only if it is absent, right
+# before the container step; the scripts check it and never pull (#888).
+PULL_LINES = (
+    'if docker image inspect "$ONNX_TEST_IMAGE" >/dev/null 2>&1; then',
+    'docker pull "$ONNX_TEST_IMAGE"',
+)
+
+
+def _steps(job):
+    return re.split(r"^      - ", job.split("    steps:\n", 1)[1], flags=re.M)
+
+
+def _step_before(job, first_line):
+    steps = _steps(job)
+    i = next(k for k, s in enumerate(steps) if s.split("\n", 1)[0] == first_line)
+    return steps[i - 1]
+
+
+def _job_env_image(job):
+    env = job.split("    steps:\n", 1)[0]
+    images = re.findall(r"^      ONNX_TEST_IMAGE: (\S+)$", env, re.M)
+    assert len(images) == 1 and "@sha256:" in images[0], images
+    assert job.count("ONNX_TEST_IMAGE: ") == 1
+    return images[0]
+
+
+def test_onnx_clippy_test_pulls_the_pinned_image_right_before_the_container_step():
+    pull = _step_before(CLIPPY_TEST, 'run: scripts/onnx_test.sh "$(cat "$RUNNER_TEMP/onnxruntime.path")" "$ONNX_TEST_IMAGE"')
+    assert pull.split("\n", 1)[0] == "if: matrix.onnx_native == 'forbid'"
+    assert re.search(r"^ *timeout-minutes: \d+$", pull, re.M)
+    for line in PULL_LINES:
+        assert line in pull, line
+    assert "${{" not in pull
+    assert f"image: {_job_env_image(CLIPPY_TEST)}" in _job("gungraun")
+
+
+def test_onnx_python_job_pulls_the_pinned_image_right_before_the_container_step():
+    job = _job("python-onnx")
+    pull = _step_before(job, 'run: scripts/py_onnx_test.sh "$(cat "$RUNNER_TEMP/onnxruntime.path")" "$ONNX_TEST_IMAGE"')
+    assert "if:" not in pull
+    assert re.search(r"^ *timeout-minutes: \d+$", pull, re.M)
+    for line in PULL_LINES:
+        assert line in pull, line
+    assert f"image: {_job_env_image(job)}" in _job("gungraun")
+
+
+def test_onnx_scripts_never_pull():
+    for script in (RUNNER, PY_RUNNER):
+        assert "docker pull" not in script
+        assert "--pull never" in script
+
+
+_RUNS_SCRIPTS = pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("bash") is None, reason="runs a bash script with a fake docker"
+)
+
+
+def _refuse_with_fake_docker(tmp_path, args, env):
+    """Runs a script with a docker on PATH whose `image inspect` fails; returns
+    (process, the docker calls it recorded)."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    calls = tmp_path / "calls"
+    fake = bin_dir / "docker"
+    fake.write_text(f'#!/bin/sh\necho "$*" >> "{calls}"\necho "Error: No such image: $3" >&2\nexit 1\n')
+    fake.chmod(0o755)
+    run_env = {k: v for k, v in os.environ.items() if k != "ONNX_TEST_NATIVE"}
+    run_env.update(env, PATH=f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}")
+    out = subprocess.run(
+        ["bash", *args], cwd=tmp_path, env=run_env, capture_output=True, text=True, check=False
+    )
+    return out, calls.read_text().splitlines() if calls.exists() else []
+
+
+@_RUNS_SCRIPTS
+@pytest.mark.skipif(sys.platform != "linux", reason="onnx_test.sh takes the container path on Linux only")
+def test_onnx_runner_refusal_prints_the_inspect_error(tmp_path):
+    image = "example.invalid/img@sha256:" + "0" * 64
+    out, calls = _refuse_with_fake_docker(
+        tmp_path, [str(ROOT / "scripts" / "onnx_test.sh"), str(tmp_path / "libonnxruntime.so"), image], {}
+    )
+    assert out.returncode == 1
+    assert f"docker image inspect: Error: No such image: {image}" in out.stderr
+    assert calls == [f"image inspect {image}"]
+
+
+@_RUNS_SCRIPTS
+def test_py_onnx_runner_refusal_prints_the_inspect_error(tmp_path):
+    image = "example.invalid/img@sha256:" + "0" * 64
+    out, calls = _refuse_with_fake_docker(
+        tmp_path, [str(ROOT / "scripts" / "py_onnx_test.sh"), str(tmp_path / "libonnxruntime.so"), image], {}
+    )
+    assert out.returncode == 1
+    assert f"docker image inspect: Error: No such image: {image}" in out.stderr
+    assert calls == [f"image inspect {image}"]
