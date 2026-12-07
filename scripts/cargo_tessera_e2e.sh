@@ -62,7 +62,7 @@ phase() {
 cargo fetch --locked --manifest-path "$root/Cargo.toml"
 phase fetch
 
-cargo build --locked --offline --manifest-path "$root/Cargo.toml" -p cargo-tessera
+cargo build --locked --offline --manifest-path "$root/Cargo.toml" -p cargo-tessera-rl
 export PATH="$target/debug:$PATH"
 phase build-tool
 

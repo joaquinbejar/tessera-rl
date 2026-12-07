@@ -6,7 +6,7 @@
 # templates are embedded with include_str!.
 
 [package]
-name = "cargo-tessera"
+name = "cargo-tessera-rl"
 description = "cargo tessera: scaffold, check and bench Tessera environment crates"
 readme = "README.md"
 version.workspace = true

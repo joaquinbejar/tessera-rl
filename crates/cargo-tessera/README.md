@@ -1,11 +1,11 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# cargo-tessera
+# cargo-tessera-rl
 
 `cargo tessera` scaffolds, checks and benches a Tessera **host environment** crate (SPEC 10.2, ADR-0032, ADR-0062). Part of [Tessera](https://github.com/joaquinbejar/tessera-rl). Licensed under MIT OR Apache-2.0.
 
 ```sh
-cargo install cargo-tessera
+cargo install cargo-tessera-rl
 cargo tessera new my-env --id acme/MyEnv-v1 --agents 2 --turns sequential --snapshots
 cd my-env
 cargo tessera check --bless     # record tests/golden.json, then commit it

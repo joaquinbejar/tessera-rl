@@ -291,7 +291,7 @@
 //! | `tessera-rl-ops` | Job shop scheduling and vehicle routing, `tessera/JobShop-v1` and `tessera/Vrp-v1` |
 //! | `tessera-rl-world` | The survival world, `tessera/Survival-v1` |
 //! | `tessera-rl-pyffi` | Shared CPython boundary and host protocol macro (`export_host_env!`, outside the 1.x stability promise) |
-//! | `cargo-tessera` | CLI tool to scaffold, check and bench Tessera environment crates |
+//! | `cargo-tessera-rl` | CLI tool (`cargo tessera`) to scaffold, check and bench Tessera environment crates |
 //!
 //! The Python bindings (`tessera-rl-py`) are built with maturin and are not
 //! a crates.io crate.

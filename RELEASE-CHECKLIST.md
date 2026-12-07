@@ -101,7 +101,7 @@ cargo package --locked \
   -p tessera-rl-games -p tessera-rl-ops -p tessera-rl-world \
   -p tessera-rl-render -p tessera-rl-search -p tessera-rl-markets \
   -p tessera-rl-rts -p tessera-rl-league -p tessera-rl-onnx \
-  -p tessera-rl -p cargo-tessera
+  -p tessera-rl -p cargo-tessera-rl
 cargo publish --dry-run --locked <the same 17 -p flags>
 # Dry-run tessera-rl-pyffi against the local overlay using its 7-crate closure:
 cargo package --locked \
@@ -133,8 +133,10 @@ cargo publish --dry-run --locked <the same 7 -p flags and --features pyo3/extens
       `tessera-rl-classic` and `tessera-rl-games`, the Grid layouts under
       `src/grid/layouts/` of `tessera-rl-classic`, the trybuild cases under
       `tests/ui/` of `tessera-rl-macros`, and the vendored math source and
-      its licence in `tessera-rl-num`. Nothing from `examples/`,
-      `results/`, `tools/`, `docs/`, `compat/` or `.github/`.
+      its licence in `tessera-rl-num`. Nothing from the repository's
+      `examples/`, `results/`, `tools/`, `docs/`, `compat/` or `.github/`
+      (crate-local Rust examples and reference scripts inside individual
+      crates are expected).
 - [ ] Path-only dev-dependencies (`tessera-rl-connect4-ref`, and the facade
       and core in `tessera-rl-macros`) are absent from the normalized
       manifests.
