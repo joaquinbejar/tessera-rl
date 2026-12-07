@@ -319,8 +319,7 @@ jobs:
   # 2026-11-25): GitHub-hosted, guarded as linux-aarch64 is, so no owner
   # machine is involved. Without the `onnx` feature (ADR-0057: the Windows
   # loading rows do not exist; wheel_job.sh's onnx smoke checks the typed
-  # no-evaluator error). Not run yet: its first run is the next release's
-  # wheels dispatch.
+  # no-evaluator error). First run passed on main (run 47679309428).
   windows:
     needs: preflight
     if: github.event_name == 'workflow_dispatch' && github.repository == 'joaquinbejar/tessera-rl'
