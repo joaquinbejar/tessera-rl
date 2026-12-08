@@ -6,6 +6,7 @@ an EvaluatorError (the evaluator's exception as its cause) with the tree
 and the call counter unchanged."""
 
 import signal
+import time
 
 import numpy as np
 import pytest
@@ -320,10 +321,20 @@ DRAW_41 = "545062455041104565311226266362030334314210"[:41]
 def test_search_signal_during_terminal_only_batches_propagates_unchanged_and_rolls_back(raised):
     """The batch poll is not an evaluator failure: whatever the handler
     raises, an Exception subclass included, comes out as itself."""
+    snap = root(DRAW_41)
+    probe = Search(simulations=200_000)
+    probe.set_root(snap)
+    t0 = time.perf_counter()
+    probe.run(canned)
+    dt = max(time.perf_counter() - t0, 1e-6)
+    # Target ~150 ms of terminal-only batches (15x the 10 ms timer) so
+    # fat-LTO wheels on fast CPUs cannot outrun SIGALRM while slow debug
+    # builds stay fast on the retry check.
+    simulations = max(200_000, min(100_000_000, int(200_000 * (0.15 / dt))))
 
     def make():
-        s = Search(simulations=2_000_000)
-        s.set_root(root(DRAW_41))
+        s = Search(simulations=simulations)
+        s.set_root(snap)
         return s
 
     s, fresh = make(), make()
@@ -333,14 +344,15 @@ def test_search_signal_during_terminal_only_batches_propagates_unchanged_and_rol
 
     def counted(obs, legal, hashes):
         evaluations.append(len(hashes))
-        return canned(obs, legal, hashes)
+        out = canned(obs, legal, hashes)
+        signal.setitimer(signal.ITIMER_REAL, 0.01, 0.01)
+        return out
 
     def alarm(signum, frame):
         raise sent
 
     previous = signal.signal(signal.SIGALRM, alarm)
     try:
-        signal.setitimer(signal.ITIMER_REAL, 0.01)
         with pytest.raises(raised) as info:
             s.run(counted)
     finally:
