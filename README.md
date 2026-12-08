@@ -26,40 +26,49 @@ reference training scripts only validate the environments.
 
 ## Status
 
-Version 0.3.0 is an early release. The API is not yet stable and may
-change in any 0.x release.
+Version 1.0.0. From 1.0, Tessera keeps its 1.x stability promises
+(Semantic Versioning for the facade Rust API, the tracked Python
+surface, the registered environments, versioned formats, and host
+protocols 1 and 2; see the API stability documentation).
 
-| Area | State in 0.3.0 |
+| Area | State in 1.0.0 |
 | --- | --- |
 | Core, engine, macros, numerics (phase 1a) | Implemented: the `Environment` trait and spaces, the canonical encoding and state hashes, the `Sync` and `Inline` pools, auto-reset modes, poisoning, snapshot, restore, fork and branched fork, `debug-checks` for NaN and allocations, the `register!` environment registry |
 | Python and Gymnasium (phase 1b) | Implemented: `PyO3` bindings (abi3, Python 3.11+), a Gymnasium 1.x `Env` and `VectorEnv`, owned and borrowed outputs, single-agent environments, `MultiDiscrete` and continuous (`Box`) actions |
-| Masks, turns, modes, search (phase 2) | Implemented: action masks and conditional masks, `Sequential` and `Mixed` turns, the `Pipelined` and `Async` modes, persisted snapshots, `SearchPool` with batched PUCT and the Gumbel root, determinized and privileged search roots, an ONNX evaluator (CPU, Linux and macOS), Connect Four, Othello, Go 9x9 and Leduc hold'em |
-| Adapters (phase 2 and 3) | Implemented: PettingZoo AEC and Parallel, PufferLib (Sync and Pipelined), JAX handles through ordered `io_callback` (CPU) |
-| Classic games (phase 3) | Implemented: mountain car, Acrobot, pendulum, grid world, key and door, Snake, paddle duel and brick wall |
-| SIMD lanes (phase 3) | Partial: `tessera-rl-simd` has a standalone lane-wise CartPole kernel; no pool uses it |
+| Masks, turns, modes, search (phase 2) | Implemented: action masks and conditional masks, `Sequential` and `Mixed` turns, the `Pipelined` and `Async` modes, persisted snapshots, `SearchPool` with batched PUCT and the Gumbel root, determinized and privileged search roots, an ONNX evaluator (CPU; Linux glibc, macOS arm64, and musl with a user-supplied musl ONNX Runtime; not available on Windows), Connect Four, Othello and Go 9x9 |
+| Adapters (phase 2 and 3) | Implemented: PettingZoo AEC and Parallel, PufferLib (Sync and Pipelined), JAX handles (`ordered io_callback` and `tessera_rl.jax.ffi_handle`, CPU) |
+| Classic games (phase 3) | Implemented: CartPole, MountainCar, Acrobot, Pendulum, Tag, Grid, GridLanes, GridKeyDoor, Gather, Snake, PaddleDuel and BrickWall |
+| SIMD lanes (phase 3) | Implemented: `LaneStep` over AoS chunks (`tessera/CartPole-v1`), `LaneEnvironment` SoA storage (`tessera/GridLanes-v1`), and `AgentLaneHook` (`AGENT_LANE`), with scalar, SSE4.2, AVX2 and NEON dispatch (AVX-512 excluded until a native CI runner exists) |
 | RTS (phase 4) | Implemented: `tessera-rl-rts`, with fog of war, multi-head actions and scripted opponents |
-| Host environments for external crates | Rust API excluded from the 1.x stability promise, host protocols 1 and 2 stable (ADR-0094 item 3): `HostEnvironment` (heap state), `HostPool` (Inline and Sync), author-provided snapshots through `HostSnapshot` (ADR-0073, Rust only so far), host protocols 1 and 2 through `tessera-rl-pyffi`'s `export_host_env!`, and `tessera_rl.make` for installed host wheels, with the Gymnasium and PettingZoo adapters; an out-of-tree example in `examples/host_orderbook` |
+| Host environments for external crates | Rust API excluded from the 1.x stability promise, host protocols 1 and 2 stable (ADR-0094 item 3): `HostEnvironment` (heap state), `HostPool` (Inline and Sync), author-provided snapshots through `HostSnapshot` (ADR-0073), host protocols 1 and 2 through `tessera-rl-pyffi`'s `export_host_env!`, and `tessera_rl.make` for installed host wheels, with the Gymnasium and PettingZoo adapters; an out-of-tree example in `examples/host_orderbook` |
 | Markets (phase 4) | Implemented: `tessera-rl-markets`, a limit order book with latency, conditional masks, `Set` observations, `Determinize` and scripted baselines |
-| GPU paths, card games, league tooling, viewer | Planned |
+| Ops and Survival world (phase 4) | Implemented: `tessera-rl-ops` (`tessera/JobShop-v1` and `tessera/Vrp-v1`) and `tessera-rl-world` (`tessera/Survival-v1`) |
+| Card games, league tooling, rendering and viewer | Implemented: card games (`tessera/Leduc-v1`, `tessera/Lanterns-v1`), `tessera-rl-league` (ratings, matchmaking, curricula and ONNX opponents), `tessera-rl-render` (`render` feature and `tessera_rl.render`), and `tessera_rl.viewer` (local replay and live viewer, experimental); the optional GPU backend value gate (ADR-0097) closed without a GPU implementation, while Python `device="cuda:N"` pinned host-to-device copy outputs are available behind `torch` with CUDA |
 
-Known limits of 0.3.0:
+Known limits of 1.0.0:
 
 - The phase 2 exit gate (the AlphaZero-style Connect Four example against the
-  scripted bot, P2-G1) is **not met**: its ADR-0052 attempt ended not
-  eligible, and a new attempt needs a new ADR (#154).
-- No throughput figure is published with this release. The phase 3 gate
-  (ADR-0061, end-to-end against PufferLib on a GPU) is **not met**: three
-  attempts are recorded losses, at 0.791, 0.912 and 0.929 of PufferLib's
-  score; the gate stays open (#152).
-- Host environments have no snapshot, fork or persistence, and no
-  Pipelined or Async mode; the host Rust API is excluded from the 1.x
-  stability promise and may change in a minor release (ADR-0094 item 3).
-- **Windows is not in CI**, and no Windows wheel is built. CI covers Linux
-  x86-64, Linux aarch64 and macOS (aarch64). The Python Win64
-  floating-point boundary has been checked natively by hand (#166, #183,
-  #185), not on every change. The ONNX evaluator is not available on
-  Windows.
-- Wheels exist for Linux x86-64, Linux aarch64 and macOS arm64 only.
+  scripted bot, P2-G1) is **not met** (#154): closed as not met and not
+  required for 1.0.
+- The phase 3 gate (ADR-0061 as amended, end-to-end against PufferLib on a
+  GPU) is **met** in attempt 4 (2026-11-29) with a median per-round ratio
+  of 1.0289 over nine rounds (attempts 1 to 3 were recorded losses at
+  0.791, 0.912 and 0.929; #152). Three disclosures apply: Tessera's case
+  is best of three against Ocean's best of two; the winning case uses
+  PufferLib's `Multiprocessing` over `make_puffer` while Tessera's own
+  vector paths are at 0.963 and 0.966; and 3 of 9 rounds are below 1.00.
+- Host environments have no `Pipelined` or `Async` mode and no host
+  persistence; the host Rust API and `tessera-rl-pyffi` are excluded from
+  the 1.x stability promise and may change in a minor release (ADR-0094
+  item 3; host protocols 1 and 2 are stable).
+- Windows CI (`windows-python` and `windows-native-wait`) runs on pushes to
+  `main` and workflow dispatch. Release wheels cover six targets:
+  `manylinux_2_28` x86-64 and aarch64, `musllinux_1_2` x86-64 and aarch64,
+  `macosx_13_0_arm64`, and `win_amd64`. There is no macOS x86-64 wheel and
+  no sdist. The ONNX evaluator is enabled on Linux (musl requires a
+  user-supplied musl ONNX Runtime) and macOS arm64 wheels, and is **not
+  available on Windows**.
+- The environment authoring study runs after 1.0.
 
 ## Environments
 
@@ -71,6 +80,7 @@ Known limits of 0.3.0:
 | `tessera/Pendulum-v1` | `tessera-rl-classic` | 1 | `Box(f32, [1])`, Gymnasium `Pendulum-v1` dynamics |
 | `tessera/Tag-v1` | `tessera-rl-classic` | 2 to 8 | `Discrete(5)`, masked, simultaneous |
 | `tessera/Grid-v1` | `tessera-rl-classic` | 1 | `Discrete(4)` |
+| `tessera/GridLanes-v1` | `tessera-rl-classic` | 1 | `Discrete(4)`, lane-wise state (`LaneEnvironment`), `[3, size, size]` pixel observation |
 | `tessera/GridKeyDoor-v1` | `tessera-rl-classic` | 1 to 4 | `Discrete(5)`, masked, simultaneous, generated worlds |
 | `tessera/Gather-v1` | `tessera-rl-classic` | 1 | `Discrete(4)`, `Set` observation of up to 8 items (ADR-0082) |
 | `tessera/Snake-v1` | `tessera-rl-classic` | 1 to 2 | `Discrete(4)`, masked, simultaneous, pixel or state observation |
@@ -96,24 +106,30 @@ From crates.io:
 
 ```toml
 [dependencies]
-tessera-rl = "0.3.0"
+tessera-rl = "1.0.0"
 ```
 
 From the git tag:
 
 ```toml
 [dependencies]
-tessera-rl = { git = "https://github.com/joaquinbejar/tessera-rl", tag = "v0.3.0" }
+tessera-rl = { git = "https://github.com/joaquinbejar/tessera-rl", tag = "v1.0.0" }
 ```
 
 Depend on the facade `tessera-rl` only: the derive macros resolve their
 paths through it. The minimum supported Rust version is 1.96 (edition
 2024).
 
-The Python package is not published to `PyPI` in this release. Build it
-from a checkout with [maturin](https://www.maturin.rs/), whose `develop`
-command installs into the active virtual environment, so create and
-activate one first (the `source` line is for Unix shells):
+From PyPI:
+
+```
+pip install tessera-rl==1.0.0
+```
+
+Optional extras install adapters and extensions: `gymnasium`,
+`pettingzoo`, `jax` and `onnx`. To build the Python extension from a
+checkout with [maturin](https://www.maturin.rs/) instead, activate a
+virtual environment first (the `source` line is for Unix shells):
 
 ```
 python -m venv .venv && source .venv/bin/activate
@@ -121,7 +137,7 @@ pip install maturin
 maturin develop --release
 ```
 
-Release files (wheels, the sdist and the SBOMs on the GitHub release)
+Release files (wheels and the SBOMs on the GitHub release)
 carry keyless Sigstore attestations: verify a downloaded file with
 `gh attestation verify <file> -R joaquinbejar/tessera-rl`. Each wheel also
 holds a `CycloneDX` SBOM of its Rust dependencies under
@@ -258,14 +274,21 @@ through the PettingZoo interfaces it declares.
 | `tessera-rl` | This facade: re-exports the workspace crates and the `prelude` |
 | `tessera-rl-core` | The `Environment` trait family, spaces, `StepOut`, errors, canonical encoding |
 | `tessera-rl-num` | Philox RNG, `Fx32` and `Fx64` fixed point, frozen math, the floating-point scope guard |
+| `tessera-rl-simd` | Audited fixed-width lane types and runtime ISA dispatch |
 | `tessera-rl-macros` | The `EnvState`, `EnvConfig`, `Observation` and `StateEnum` derives |
 | `tessera-rl-engine` | Instance records, output storage, the scheduler, `EnvPool`, snapshot, restore and fork |
-| `tessera-rl-search` | `SearchPool` and the batched PUCT MCTS helper |
-| `tessera-rl-classic` | CartPole and Tag |
-| `tessera-rl-games` | Connect Four |
+| `tessera-rl-search` | `SearchPool` and the batched PUCT and Gumbel MCTS helper |
+| `tessera-rl-onnx` | The ONNX search evaluator (`onnx` feature, ADR-0057) |
+| `tessera-rl-render` | Bit-exact vector scene rasterizer (`render` feature, ADR-0083) |
+| `tessera-rl-league` | Populations, Elo and TrueSkill ratings, PFSP and Elo matchmaking (not re-exported by the facade) |
+| `tessera-rl-classic` | Classic control (CartPole, MountainCar, Acrobot, Pendulum), grid worlds (Grid, GridLanes, GridKeyDoor), Gather, Snake, PaddleDuel, BrickWall and Tag |
+| `tessera-rl-games` | Connect Four, Leduc hold'em, Lanterns, Othello and Go 9x9 |
+| `tessera-rl-rts` | Real-time strategy environment (`tessera/RTS-v1`) |
 | `tessera-rl-markets` | The limit order book, `tessera/LimitOrderBook-v1` |
 | `tessera-rl-ops` | Job shop scheduling and vehicle routing, `tessera/JobShop-v1` and `tessera/Vrp-v1` |
 | `tessera-rl-world` | The survival world, `tessera/Survival-v1` |
+| `tessera-rl-pyffi` | Shared CPython boundary and host protocol macro (`export_host_env!`, outside the 1.x stability promise) |
+| `cargo-tessera-rl` | CLI tool (`cargo tessera`) to scaffold, check and bench Tessera environment crates |
 
 The Python bindings (`tessera-rl-py`) are built with maturin and are not
 a crates.io crate.
@@ -281,8 +304,7 @@ a crates.io crate.
 | `debug-checks` | no | Strict legality checks at the validation boundary (illegal masked actions fail the call), and an invalid agent event, a NaN in state or rewards (outside `#[state(allow_nan)]` fields) or, with `engine::debug::TrackingAllocator` installed, an allocation inside a chunk step poisons the pool (ADR-0055); `engine::DEBUG_CHECKS` reports whether it is on |
 
 The Python extension is its own crate and wheel (`pip install
-tessera-rl`), not a feature. `gpu` and `league` become features when
-their crates exist.
+tessera-rl`), not a feature.
 
 ## Rules for environment authors
 

@@ -1541,7 +1541,7 @@ wheels = [
 
 [[package]]
 name = "tessera-rl"
-version = "0.3.0"
+version = "1.0.0"
 source = { directory = "../../../" }
 dependencies = [
     { name = "numpy" },

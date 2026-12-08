@@ -79,7 +79,7 @@ die() {
 }
 command -v setsid ps > /dev/null || die "setsid and ps are required (#851)"
 
-cargo build --locked --offline --quiet --manifest-path "$root/Cargo.toml" -p cargo-tessera
+cargo build --locked --offline --quiet --manifest-path "$root/Cargo.toml" -p cargo-tessera-rl
 export PATH="${CARGO_TARGET_DIR:-$root/target}/debug:$PATH"
 
 # A copy of a kit crate that keeps its relative path dependencies.

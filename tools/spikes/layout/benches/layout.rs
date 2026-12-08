@@ -10,12 +10,7 @@
 //!   restore), and snapshot/restore of every instance, N = 16384.
 //! - Physics only, AoS against SoA lanes (CartPole).
 
-#![expect(
-    clippy::unwrap_used,
-    clippy::indexing_slicing,
-    clippy::doc_markdown,
-    reason = "bench setup; layout names are prose"
-)]
+#![expect(clippy::unwrap_used, clippy::indexing_slicing, reason = "bench setup")]
 
 use std::hint::black_box;
 use std::time::Duration;

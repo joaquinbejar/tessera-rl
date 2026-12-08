@@ -66,8 +66,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "cargo-tessera"
-version = "0.3.0"
+name = "cargo-tessera-rl"
+version = "1.0.0"
 dependencies = [
  "thiserror",
 ]
@@ -999,7 +999,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "tessera-rl-classic",
  "tessera-rl-core",
@@ -1018,7 +1018,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-bench-runner"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "tessera-rl-classic",
  "tessera-rl-core",
@@ -1034,7 +1034,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-classic"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "gungraun",
@@ -1048,14 +1048,14 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-connect4-ref"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "tessera-rl-games",
 ]
 
 [[package]]
 name = "tessera-rl-core"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "inventory",
  "proptest",
@@ -1068,14 +1068,14 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-downstream-test"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "tessera-rl",
 ]
 
 [[package]]
 name = "tessera-rl-engine"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "core_affinity",
  "criterion",
@@ -1096,7 +1096,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-games"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "gungraun",
@@ -1109,7 +1109,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-league"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "proptest",
@@ -1122,7 +1122,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-macros"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -1136,7 +1136,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-markets"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "proptest",
@@ -1151,7 +1151,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-math-oracle"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "libm",
  "tessera-rl-num",
@@ -1159,11 +1159,11 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-num"
-version = "0.3.0"
+version = "1.0.0"
 
 [[package]]
 name = "tessera-rl-onnx"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "libloading",
  "ort",
@@ -1180,7 +1180,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-ops"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "tessera-rl-core",
@@ -1191,7 +1191,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-py"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "pyo3",
  "pyo3-build-config",
@@ -1215,7 +1215,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-pyffi"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "inventory",
@@ -1229,7 +1229,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-render"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "gif",
  "tessera-rl-classic",
@@ -1243,7 +1243,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-rts"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "tessera-rl-core",
@@ -1255,7 +1255,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-search"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "gungraun",
@@ -1271,7 +1271,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-simd"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "tessera-rl-num",
@@ -1280,7 +1280,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-spike-layout"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "tessera-rl-classic",
@@ -1290,7 +1290,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-test-host-env"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "tessera-rl-core",
  "tessera-rl-macros",
@@ -1298,7 +1298,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-test-host-glue"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "tessera-rl-core",
  "tessera-rl-engine",
@@ -1308,7 +1308,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-test-host-wheel"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "pyo3",
  "tessera-rl-core",
@@ -1320,7 +1320,7 @@ dependencies = [
 
 [[package]]
 name = "tessera-rl-world"
-version = "0.3.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "proptest",

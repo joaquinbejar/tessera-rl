@@ -71,7 +71,7 @@ open(toml, "w").write(re.sub(r"""path = (['"])([^'"]*)\1""", absolute, text))
 PY
 
 # The tool, built from this checkout.
-cargo build --locked --offline --quiet --manifest-path "$root/Cargo.toml" -p cargo-tessera \
+cargo build --locked --offline --quiet --manifest-path "$root/Cargo.toml" -p cargo-tessera-rl \
     > "$logs/tool.log" 2>&1
 tool_dir="${CARGO_TARGET_DIR:-$root/target}/debug"
 export PATH="$tool_dir:$PATH"

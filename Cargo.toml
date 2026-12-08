@@ -58,7 +58,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.3.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.96"
 license = "MIT OR Apache-2.0"
@@ -68,23 +68,23 @@ keywords = ["reinforcement", "gymnasium", "simulation", "multi-agent"]
 categories = ["science", "simulation"]
 
 [workspace.dependencies]
-tessera-rl = { path = "crates/tessera-rl", version = "0.3.0" }
-tessera-rl-core = { path = "crates/tessera-rl-core", version = "0.3.0" }
-tessera-rl-render = { path = "crates/tessera-rl-render", version = "0.3.0" }
-tessera-rl-num = { path = "crates/tessera-rl-num", version = "0.3.0" }
-tessera-rl-simd = { path = "crates/tessera-rl-simd", version = "0.3.0" }
-tessera-rl-macros = { path = "crates/tessera-rl-macros", version = "0.3.0" }
-tessera-rl-engine = { path = "crates/tessera-rl-engine", version = "0.3.0" }
-tessera-rl-classic = { path = "crates/tessera-rl-classic", version = "0.3.0" }
-tessera-rl-games = { path = "crates/tessera-rl-games", version = "0.3.0" }
-tessera-rl-search = { path = "crates/tessera-rl-search", version = "0.3.0" }
-tessera-rl-onnx = { path = "crates/tessera-rl-onnx", version = "0.3.0" }
-tessera-rl-league = { path = "crates/tessera-rl-league", version = "0.3.0" }
-tessera-rl-rts = { path = "crates/tessera-rl-rts", version = "0.3.0" }
-tessera-rl-markets = { path = "crates/tessera-rl-markets", version = "0.3.0" }
-tessera-rl-ops = { path = "crates/tessera-rl-ops", version = "0.3.0" }
-tessera-rl-world = { path = "crates/tessera-rl-world", version = "0.3.0" }
-tessera-rl-pyffi = { path = "crates/tessera-rl-pyffi", version = "0.3.0" }
+tessera-rl = { path = "crates/tessera-rl", version = "1.0.0" }
+tessera-rl-core = { path = "crates/tessera-rl-core", version = "1.0.0" }
+tessera-rl-render = { path = "crates/tessera-rl-render", version = "1.0.0" }
+tessera-rl-num = { path = "crates/tessera-rl-num", version = "1.0.0" }
+tessera-rl-simd = { path = "crates/tessera-rl-simd", version = "1.0.0" }
+tessera-rl-macros = { path = "crates/tessera-rl-macros", version = "1.0.0" }
+tessera-rl-engine = { path = "crates/tessera-rl-engine", version = "1.0.0" }
+tessera-rl-classic = { path = "crates/tessera-rl-classic", version = "1.0.0" }
+tessera-rl-games = { path = "crates/tessera-rl-games", version = "1.0.0" }
+tessera-rl-search = { path = "crates/tessera-rl-search", version = "1.0.0" }
+tessera-rl-onnx = { path = "crates/tessera-rl-onnx", version = "1.0.0" }
+tessera-rl-league = { path = "crates/tessera-rl-league", version = "1.0.0" }
+tessera-rl-rts = { path = "crates/tessera-rl-rts", version = "1.0.0" }
+tessera-rl-markets = { path = "crates/tessera-rl-markets", version = "1.0.0" }
+tessera-rl-ops = { path = "crates/tessera-rl-ops", version = "1.0.0" }
+tessera-rl-world = { path = "crates/tessera-rl-world", version = "1.0.0" }
+tessera-rl-pyffi = { path = "crates/tessera-rl-pyffi", version = "1.0.0" }
 
 core_affinity = "0.8"
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }

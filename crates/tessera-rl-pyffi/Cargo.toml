@@ -2,7 +2,7 @@
 
 [package]
 name = "tessera-rl-pyffi"
-description = "The CPython boundary shared by Tessera's Python extensions (experimental)"
+description = "The CPython boundary shared by Tessera's Python extensions (not covered by the 1.x stability promise)"
 readme = "README.md"
 version.workspace = true
 edition.workspace = true
