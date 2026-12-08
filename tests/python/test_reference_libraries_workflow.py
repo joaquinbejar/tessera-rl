@@ -12,7 +12,7 @@ WORKFLOW = (ROOT / ".github" / "workflows" / "reference-libraries.yml").read_tex
 MAKEFILE = (ROOT / "Makefile").read_text()
 
 # The gate of each entry as recorded; a flip after 7 green nights updates it.
-GATES = {"sb3": False, "tianshou": False, "rllib": False, "rllib-tag": False}
+GATES = {"sb3": True, "tianshou": True, "rllib": True, "rllib-tag": True}
 
 ENTRY = re.compile(r"^\s*- \{ job: ([\w-]+), project: ([\w-]+), gate: (\w+) \}\s*$", re.M)
 

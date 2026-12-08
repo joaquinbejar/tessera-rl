@@ -23,7 +23,7 @@ permissions:
 jobs:
   reference:
     runs-on: [self-hosted, xaskar]
-    # Report-only unless the matrix entry is gated (#501).
+    # Report-only unless the matrix entry is gated (#501, #579); every entry is gated now.
     continue-on-error: ${{ !matrix.gate }}
     # RLlib's 300k-step budget runs about 4x longer than the others.
     timeout-minutes: 90
@@ -35,10 +35,10 @@ jobs:
       # multi-agent smoke on Tag (wiring only), in the rllib project.
       matrix:
         include:
-          - { job: sb3, project: sb3, gate: false }
-          - { job: tianshou, project: tianshou, gate: false }
-          - { job: rllib, project: rllib, gate: false }
-          - { job: rllib-tag, project: rllib, gate: false }
+          - { job: sb3, project: sb3, gate: true }
+          - { job: tianshou, project: tianshou, gate: true }
+          - { job: rllib, project: rllib, gate: true }
+          - { job: rllib-tag, project: rllib, gate: true }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The pinned uv 0.13.6 from pipx's bin directory, as in
