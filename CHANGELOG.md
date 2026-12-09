@@ -12,7 +12,7 @@ here. Before 1.0, any 0.x release could break the API.
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-08
+## [1.0.0] - 2026-12-09
 
 ### Breaking
 
